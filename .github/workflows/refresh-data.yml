@@ -23,6 +23,8 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Download, clean and merge
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python scripts/build_dataset.py
       - name: Run the analysis
         run: python scripts/run_analysis.py

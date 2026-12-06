@@ -42,6 +42,7 @@ OPTIONAL = {"vmt"}
 YF_TICKERS = {"wti": "CL=F", "xle": "XLE"}
 GPR_URL = "https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls"
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}"
+FRED_API = "https://api.stlouisfed.org/fred/series/observations"
 
 # Major conflicts with plausible oil-market or US-demand relevance.
 # End=None means ongoing at the time of the last observation.
@@ -63,16 +64,49 @@ MERGED_CSV = DATA_DIR / "merged_monthly.csv"
 
 
 # ---------------------------------------------------------------- fetchers
-def fetch_fred(series_id: str) -> pd.Series:
+def fred_api_key() -> str | None:
+    """FRED API key from the FRED_API_KEY environment variable, or from Colab secrets."""
+    key = os.environ.get("FRED_API_KEY")
+    if key:
+        return key
+    try:
+        from google.colab import userdata  # type: ignore
+
+        return userdata.get("FRED_API_KEY")
+    except Exception:
+        return None
+
+
+def fetch_fred(series_id: str, retries: int = 3) -> pd.Series:
+    """Official FRED API when a key is available (works from cloud machines); else the public CSV endpoint."""
+    import time
+
     import requests
 
-    r = requests.get(FRED_CSV.format(sid=series_id), timeout=60, headers={"User-Agent": "Mozilla/5.0"})
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    date_col = df.columns[0]
-    s = pd.to_numeric(df[series_id], errors="coerce")
-    s.index = pd.to_datetime(df[date_col]).dt.to_period("M")
-    return s.dropna()
+    key = fred_api_key()
+    last = None
+    for attempt in range(retries):
+        try:
+            if key:
+                r = requests.get(FRED_API, timeout=60, params={
+                    "series_id": series_id, "api_key": key, "file_type": "json"})
+                r.raise_for_status()
+                obs = pd.DataFrame(r.json()["observations"])
+                s = pd.to_numeric(obs["value"], errors="coerce")  # FRED marks missing values as "."
+                s.index = pd.to_datetime(obs["date"]).dt.to_period("M")
+            else:
+                r = requests.get(FRED_CSV.format(sid=series_id), timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+                r.raise_for_status()
+                df = pd.read_csv(io.StringIO(r.text))
+                s = pd.to_numeric(df[series_id], errors="coerce")
+                s.index = pd.to_datetime(df[df.columns[0]]).dt.to_period("M")
+            return s.dropna()
+        except Exception as exc:
+            last = exc
+            if getattr(getattr(exc, "response", None), "status_code", None) in (400, 404):
+                break  # series does not exist; no point retrying
+            time.sleep(2 * (attempt + 1))
+    raise last
 
 
 def fetch_yf_monthly(ticker: str, start: str = "1998-01-01") -> pd.Series:
@@ -182,12 +216,33 @@ def fetch_fred_with_fallback(key: str, log: list[str]) -> pd.Series | None:
 
 
 def build_live(start: str = DEFAULT_START) -> pd.DataFrame:
-    log: list[str] = []
-    fred = {k: fetch_fred_with_fallback(k, log) for k in FRED_SERIES}
-    fred = {k: v for k, v in fred.items() if v is not None}
+    """Download every source, report all failures together, then clean and merge."""
+    log: list[str] = [f"FRED via {'official API (key found)' if fred_api_key() else 'public CSV endpoint (no key)'}"]
+    errors = []
+    fred = {}
+    for k in FRED_SERIES:
+        try:
+            s = fetch_fred_with_fallback(k, log)
+            if s is not None:
+                fred[k] = s
+        except Exception as exc:
+            errors.append(str(exc)[:300])
+    yf = {}
+    for k, t in YF_TICKERS.items():
+        try:
+            yf[k] = fetch_yf_monthly(t)
+            log.append(f"{k}: yfinance {t}, {len(yf[k])} months")
+        except Exception as exc:
+            errors.append(f"yfinance {t}: {exc}"[:300])
+    try:
+        gpr = fetch_gpr()
+        log.append(f"gpr: {len(gpr)} months")
+    except Exception as exc:
+        errors.append(f"GPR: {exc}"[:300])
     print("\n".join(log))
-    yf = {k: fetch_yf_monthly(v) for k, v in YF_TICKERS.items()}
-    out = merge_sources(fred, yf, fetch_gpr(), start)
+    if errors:
+        raise RuntimeError("Downloads failed:\n- " + "\n- ".join(errors))
+    out = merge_sources(fred, yf, gpr, start)
     out.attrs["cleaning_log"] = log + out.attrs["cleaning_log"]
     return out
 

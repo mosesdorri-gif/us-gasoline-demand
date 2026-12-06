@@ -32,6 +32,13 @@ FRED_SERIES = {
     "income": "DSPIC96",
     "cpi": "CPIAUCSL",
 }
+# Tried in order if the main ID is unavailable (FRED occasionally renames or retires series).
+FRED_FALLBACKS = {
+    "gas_price": ["GASREGCOVM", "GASREGM"],
+    "gas_consumption": ["DNRGRA3M086SBEA"],  # real PCE, all energy goods and services (broader)
+    "income": ["W875RX1"],
+}
+OPTIONAL = {"vmt"}
 YF_TICKERS = {"wti": "CL=F", "xle": "XLE"}
 GPR_URL = "https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls"
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}"
@@ -57,7 +64,11 @@ MERGED_CSV = DATA_DIR / "merged_monthly.csv"
 
 # ---------------------------------------------------------------- fetchers
 def fetch_fred(series_id: str) -> pd.Series:
-    df = pd.read_csv(FRED_CSV.format(sid=series_id))
+    import requests
+
+    r = requests.get(FRED_CSV.format(sid=series_id), timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    df = pd.read_csv(io.StringIO(r.text))
     date_col = df.columns[0]
     s = pd.to_numeric(df[series_id], errors="coerce")
     s.index = pd.to_datetime(df[date_col]).dt.to_period("M")
@@ -157,10 +168,28 @@ def merge_sources(fred: dict[str, pd.Series], yf: dict[str, pd.Series], gpr: pd.
     return out
 
 
+def fetch_fred_with_fallback(key: str, log: list[str]) -> pd.Series | None:
+    for sid in [FRED_SERIES[key]] + FRED_FALLBACKS.get(key, []):
+        try:
+            s = fetch_fred(sid)
+            log.append(f"{key}: FRED {sid}, {len(s)} obs")
+            return s
+        except Exception as exc:
+            log.append(f"{key}: FRED {sid} failed ({exc})")
+    if key in OPTIONAL:
+        return None
+    raise RuntimeError(f"No FRED series available for {key}: " + "; ".join(log))
+
+
 def build_live(start: str = DEFAULT_START) -> pd.DataFrame:
-    fred = {k: fetch_fred(v) for k, v in FRED_SERIES.items()}
+    log: list[str] = []
+    fred = {k: fetch_fred_with_fallback(k, log) for k in FRED_SERIES}
+    fred = {k: v for k, v in fred.items() if v is not None}
+    print("\n".join(log))
     yf = {k: fetch_yf_monthly(v) for k, v in YF_TICKERS.items()}
-    return merge_sources(fred, yf, fetch_gpr(), start)
+    out = merge_sources(fred, yf, fetch_gpr(), start)
+    out.attrs["cleaning_log"] = log + out.attrs["cleaning_log"]
+    return out
 
 
 # ---------------------------------------------------------------- synthetic

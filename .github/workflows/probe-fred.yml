@@ -1,0 +1,19 @@
+name: Probe FRED series (temporary)
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.parse
+          key = os.environ["FRED_API_KEY"].strip()
+          for q in ["gasoline consumption expenditures", "motor vehicle fuels", "gasoline and other energy goods", "product supplied finished motor gasoline"]:
+              url = "https://api.stlouisfed.org/fred/series/search?" + urllib.parse.urlencode({"search_text": q, "api_key": key, "file_type": "json", "filter_variable": "frequency", "filter_value": "Monthly", "limit": 40})
+              d = json.load(urllib.request.urlopen(url))
+              print("==", q)
+              for s in d["seriess"]:
+                  print(s["id"], "|", s["title"][:110], "|", s["units_short"], "|", s["observation_start"], s["observation_end"])
+          PY

@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-06T19:13:02+00:00",
+  "trained_at": "2026-12-06T19:16:17+00:00",
   "sample_start": "2000-09",
   "sample_end": "2026-09",
   "n_months": 313,
@@ -12,7 +12,7 @@
     "arch": "9.0.0",
     "linearmodels": "7.1",
     "joblib": "1.6.0",
-    "python": "3.13.18"
+    "python": "3.12.16"
   },
   "files": {
     "regression": "regression.joblib",

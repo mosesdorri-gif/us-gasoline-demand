@@ -1,0 +1,25 @@
+{
+  "trained_at": "2026-12-06T19:13:02+00:00",
+  "sample_start": "2000-09",
+  "sample_end": "2026-09",
+  "n_months": 313,
+  "versions": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.5",
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "scikit-learn": "1.9.1",
+    "arch": "9.0.0",
+    "linearmodels": "7.1",
+    "joblib": "1.6.0",
+    "python": "3.13.18"
+  },
+  "files": {
+    "regression": "regression.joblib",
+    "research": "research.joblib",
+    "classifier": "classifier.joblib",
+    "regimes": "regimes.joblib",
+    "forecast_ln_q": "forecast_ln_q.joblib",
+    "forecast_ln_p": "forecast_ln_p.joblib"
+  }
+}

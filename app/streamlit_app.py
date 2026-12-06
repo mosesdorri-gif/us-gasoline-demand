@@ -16,7 +16,7 @@ import plotly.express as px  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
-from gasdemand import data as D, evaluation as E, research as Q, regression as R, segments as S, timeseries as T  # noqa: E402
+from gasdemand import artifacts as A, data as D, evaluation as E, research as Q, regression as R, segments as S, timeseries as T  # noqa: E402
 from gasdemand.plots import SERIES  # noqa: E402
 
 st.set_page_config(page_title="US Gasoline Demand", layout="wide")
@@ -29,14 +29,58 @@ def get_data():
     return df, bool(df.attrs.get("synthetic"))
 
 
-@st.cache_data(show_spinner="Fitting regression...")
-def get_regression(start, end):
+@st.cache_resource(show_spinner="Loading saved models...")
+def get_saved_models():
+    """Models fitted on the full sample by the monthly refresh (models/*.joblib)."""
+    return A.load_all()
+
+
+def _saved(key, start, end):
+    """Use a saved model only when the window is the full sample it was trained on."""
+    m = get_saved_models()
+    if not m or not m.get("meta") or key not in m:
+        return None
+    meta = m["meta"]
+    if (start is None or start == meta["sample_start"]) and end == meta["sample_end"]:
+        return m[key]
+    return None
+
+
+@st.cache_data(show_spinner="Fitting regression on your window...")
+def _fit_regression(start, end):
     return R.run_all(_window(start, end))
 
 
-@st.cache_data(show_spinner="Estimating interaction and IV models...")
-def get_research(start, end):
+def get_regression(start, end):
+    return _saved("regression", start, end) or _fit_regression(start, end)
+
+
+@st.cache_data(show_spinner="Estimating interaction and IV models on your window...")
+def _fit_research(start, end):
     return Q.run_all(_window(start, end))
+
+
+def get_research(start, end):
+    return _saved("research", start, end) or _fit_research(start, end)
+
+
+@st.cache_data(show_spinner="Training classifiers on your window...")
+def _fit_classifier(start, end):
+    return S.classify(_window(start, end))
+
+
+def get_classifier(start, end):
+    return _saved("classifier", start, end) or _fit_classifier(start, end)
+
+
+@st.cache_data(show_spinner="Clustering regimes on your window...")
+def _fit_regimes(start, end, k):
+    return S.regimes(_window(start, end), k=k)
+
+
+def get_regimes(start, end, k):
+    saved = _saved("regimes", start, end) if k is None else None
+    return saved or _fit_regimes(start, end, k)
 
 
 @st.cache_data(show_spinner="Running rolling-origin forecasts (about a minute)...")
@@ -44,10 +88,18 @@ def get_evaluation(col, end, n_origins):
     return E.rolling_origin(_window(None, end), col, n_origins=n_origins)
 
 
-@st.cache_data(show_spinner="Fitting ARIMA (and GARCH if needed)...")
+@st.cache_data(show_spinner="Fitting ARIMA (and GARCH if needed) up to your window's end...")
+def _fit_forecast(col, horizon, end):
+    return T.analyse(_window(None, end), col, horizon=horizon)
+
+
 def get_forecast(col, horizon, end):
-    df = _window(None, end)
-    return T.analyse(df, col, horizon=horizon)
+    saved = _saved(f"forecast_{col}", None, end)
+    if saved is not None and len(saved["forecast"]) >= horizon:
+        out = dict(saved)  # the saved model forecasts 36 months; show the first `horizon`
+        out["forecast"] = saved["forecast"].iloc[:horizon]
+        return out
+    return _fit_forecast(col, horizon, end)
 
 
 def _window(start, end):
@@ -70,7 +122,7 @@ if synthetic:
     st.error("Live sources were unreachable, so this app is showing SYNTHETIC data. Results are not real. "
              "Run `python scripts/build_dataset.py` with internet access to create data/merged_monthly.csv.")
 
-SECTIONS = ["Overview", "Regression", "Classification", "Regimes", "Forecasting"]
+SECTIONS = ["Overview", "Regression", "Classification", "Regimes", "Forecasting", "Report"]
 with st.sidebar:
     section = st.radio("Section", SECTIONS)
     st.divider()
@@ -80,6 +132,12 @@ with st.sidebar:
     fc_series = st.radio("Forecast series", list(T.SERIES), format_func=T.SERIES.get)
     k_choice = st.slider("Number of regimes (0 = choose by silhouette)", 0, 6, 0)
     st.divider()
+    _m = get_saved_models()
+    if _m and _m.get("meta"):
+        st.caption(f"Saved models trained {_m['meta']['trained_at'][:10]} on {_m['meta']['sample_start']} to "
+                   f"{_m['meta']['sample_end']}. Narrowing the window refits on your selection.")
+    else:
+        st.caption("No saved models found; fitting live.")
     st.subheader("What-if")
     dp = st.slider("Change in real gasoline price (%)", -50, 100, 20, step=5)
 
@@ -251,7 +309,7 @@ if section == "Regression":
 # ================================================================== CLASSIFICATION
 if section == "Classification":
     st.header("Classification: high vs. low demand months")
-    cls = S.classify(df)
+    cls = get_classifier(start, end)
     t_perf, t_cpred = st.tabs(["Model performance", "Predict a month"])
     with t_perf:
         st.markdown("A month is **high demand** when de-trended, de-seasonalised consumption is above its median. "
@@ -307,7 +365,7 @@ if section == "Classification":
 # ================================================================== REGIMES
 if section == "Regimes":
     st.header("Market regimes: K-means on PCA")
-    rg = S.regimes(df, k=k_choice or None)
+    rg = get_regimes(start, end, k_choice or None)
     lab = rg["labels"]
     pcs = rg["pcs"].assign(regime=lab.map(lambda g: f"{g}: {rg['names'][g]}"), month=lab.index.astype(str))
     ev = rg["explained_variance"]
@@ -367,3 +425,31 @@ if section == "Forecasting":
             fig = go.Figure([go.Scatter(x=ts(f1.index), y=np.exp(f1[m]), name=m, line=dict(color=SERIES[i % 8], width=2 if m == "actual" else 1.5))
                              for i, m in enumerate(["actual"] + ev["models"])])
             st.plotly_chart(fig.update_layout(title="1-month-ahead forecasts vs. actual", height=380, **LAYOUT), width="stretch")
+
+# ================================================================== REPORT
+if section == "Report":
+    REPORTS = ROOT / "reports"
+    key_md, full_md = REPORTS / "key_results.md", REPORTS / "results.md"
+    if not full_md.exists():
+        st.warning("No report yet. Run `python scripts/run_analysis.py` (the monthly refresh does this automatically).")
+        st.stop()
+    st.caption("The written report generated by the last data refresh on the full sample. The sidebar window does not "
+               "change it.")
+    t_key, t_full = st.tabs(["Key results", "Full report"])
+    with t_key:
+        if key_md.exists():
+            st.markdown(key_md.read_text())
+    with t_full:
+        st.download_button("Download report (Markdown)", full_md.read_text(), file_name="gasoline_demand_report.md")
+        chunk = []
+        for line in full_md.read_text().splitlines():
+            img = line.strip()
+            if img.startswith("![") and "](" in img:  # render figures from reports/figures with st.image
+                st.markdown("\n".join(chunk), unsafe_allow_html=True)
+                chunk = []
+                path = REPORTS / img[img.index("](") + 2: img.rindex(")")]
+                if path.exists():
+                    st.image(str(path), width="stretch")
+            else:
+                chunk.append(line)
+        st.markdown("\n".join(chunk), unsafe_allow_html=True)

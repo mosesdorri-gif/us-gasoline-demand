@@ -38,15 +38,15 @@ _Sample 2000-09 to 2026-09 (313 months). Regenerated automatically on every data
 | Classifier accuracy (logit / random forest / baseline) | 0.44 / 0.49 / 0.49 |
 | Classifier ROC AUC (logit / random forest) | 0.58 / 0.51 |
 | Regimes (K-means on PCA) | k = 3, silhouette 0.45: falling prices, weak demand (44 mo); rising prices, high inflation (95 mo); steady prices (162 mo) |
-| Volatility tests | consumption: ARCH LM p = 0.0072, GARCH(1,1) added; price: ARCH LM p = 0.0004, GARCH(1,1) added |
+| Volatility tests | consumption: ARCH LM p = 0.0090, GARCH(1,1) added; price: ARCH LM p = 0.0003, GARCH(1,1) added |
 | 1-step 95% interval coverage, price (ARIMA / ARIMA+GARCH) | 93.3% / 95.0% |
 
 Rolling-origin forecasts (errors in % of the actual level, horizons 1 / 3 / 12 months):
 
 | Series | ARIMA RMSE | ARIMA MAE | Naive RMSE | Seasonal-naive RMSE | Diebold-Mariano (ARIMA vs. benchmark) |
 |---|---|---|---|---|---|
-| Consumption | 2.27 / 2.28 / 2.10 | 1.79 / 1.71 / 1.64 | 3.33 / 4.55 / 2.08 | 3.31 / 2.60 / 2.08 | h=1 vs. naive: p = 0.002; h=1 vs. seasonal naive: p = 0.090; h=3 vs. naive: p = 0.000; h=3 vs. seasonal naive: p = 0.495 |
-| Real price | 5.22 / 9.98 / 17.33 | 3.99 / 7.29 / 13.86 | 6.08 / 12.43 / 15.66 | 17.90 / 17.24 / 15.66 | h=1 vs. naive: p = 0.105; h=1 vs. seasonal naive: p = 0.000; h=3 vs. naive: p = 0.021; h=3 vs. seasonal naive: p = 0.007 |
+| Consumption | 2.26 / 2.29 / 2.10 | 1.77 / 1.72 / 1.62 | 3.33 / 4.55 / 2.08 | 3.31 / 2.60 / 2.08 | h=1 vs. naive: p = 0.001; h=1 vs. seasonal naive: p = 0.087; h=3 vs. naive: p = 0.000; h=3 vs. seasonal naive: p = 0.514 |
+| Real price | 5.23 / 10.01 / 17.36 | 3.99 / 7.30 / 13.89 | 6.08 / 12.43 / 15.66 | 17.90 / 17.24 / 15.66 | h=1 vs. naive: p = 0.107; h=1 vs. seasonal naive: p = 0.000; h=3 vs. naive: p = 0.021; h=3 vs. seasonal naive: p = 0.008 |
 <!-- KEY_RESULTS_END -->
 
 Full tables and figures: [reports/results.md](reports/results.md).
@@ -104,6 +104,7 @@ gasdemand/      data.py (download + pandas cleaning), regression.py, numerics.py
                 segments.py (classification, regimes), timeseries.py, evaluation.py, plots.py
 scripts/        build_dataset.py, run_analysis.py, build_notebook.py
 app/            streamlit_app.py
+models/         *.joblib fitted models + meta.json      (written by run_analysis.py)
 notebooks/      gasoline_demand_colab.ipynb
 data/           merged_monthly.csv, cleaning_log.md   (written by build_dataset.py)
 reports/        results.md, figures/                   (written by run_analysis.py)
@@ -132,12 +133,19 @@ notebook from the package source after code changes.
 
 ### Streamlit app
 
-Tabs: research question, history and EDA, elasticity regression, high/low demand, regimes, forecast, forecast
-evaluation. Sidebar sliders set the history window (every model refits on it), the forecast horizon (1 to 36
-months), the number of regimes and a what-if price change. Moving the window's end back in time lets you compare a
-forecast with what actually happened.
+Sections: Overview (history and EDA), Regression (elasticity and diagnostics, shocks and 2SLS, a demand
+predictor), Classification (model performance, a month predictor), Regimes, Forecasting (forecast and
+out-of-sample evaluation) and Report (key results and the full write-up). Sidebar sliders set the history window,
+the forecast horizon (1 to 36 months), the number of regimes and a what-if price change.
 
-To host it: share.streamlit.io > New app > this repo > `app/streamlit_app.py`.
+The app loads the models fitted by the last refresh from `models/*.joblib`, so it starts in seconds. If you narrow
+the history window, it refits on your selection instead. ARIMA models are stored as their specification and
+estimated parameters (`gasdemand.artifacts.rebuild_arima` recreates them exactly) because the full statsmodels
+results object is about 16 MB. Library versions are pinned in `requirements.txt` so the saved models load
+wherever the app runs.
+
+To host it on Streamlit Community Cloud: share.streamlit.io > Create app > this repo, branch `main`, main file
+`app/streamlit_app.py`, and under Advanced settings choose Python 3.12. No secrets are needed.
 
 ### Automatic refresh
 

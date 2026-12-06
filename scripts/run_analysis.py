@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from gasdemand import data as D, evaluation as E, numerics as N, research as Q, plots as P, regression as R, segments as S, timeseries as T  # noqa: E402
+from gasdemand import artifacts as A, data as D, evaluation as E, numerics as N, research as Q, plots as P, regression as R, segments as S, timeseries as T  # noqa: E402
 
 OUT = ROOT / "reports"
 FIG = OUT / "figures"
@@ -184,7 +184,7 @@ lines += [
 lines += ["## 5. ARIMA forecasts, ARCH test and GARCH", ""]
 TS, EV = {}, {}
 for i, col in enumerate(["ln_q", "ln_p"]):
-    ts = T.analyse(df, col, horizon=24)
+    ts = T.analyse(df, col, horizon=36)
     TS[col] = ts
     bt = T.backtest(df, col)
     P.forecast_plot(ts, df, history_start="2015-01").savefig(FIG / f"08_forecast_{col}.png")
@@ -217,6 +217,13 @@ lines += ["### Do GARCH bands earn their place? (1-step 95% intervals, real gaso
           md(ic), "", "Good intervals cover close to 95% of outcomes; narrower is better only once coverage is right.", ""]
 
 (OUT / "results.md").write_text("\n".join(lines))
+
+# ---------------- save fitted models for the app (full sample)
+if not synthetic:
+    A.save_all({"regression": reg, "research": rq, "classifier": cls, "regimes": reg_k,
+                "forecast_ln_q": TS["ln_q"], "forecast_ln_p": TS["ln_p"]},
+               (str(df.index.min()), str(df.index.max())), len(df))
+    print("saved models to", A.MODEL_DIR)
 
 # ---------------- key results block for the README (regenerated on every refresh)
 s_, hac, bs = reg["summary"], reg["model_hac"], num["bootstrap"]

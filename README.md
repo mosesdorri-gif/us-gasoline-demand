@@ -1,11 +1,12 @@
 # US gasoline demand: did geopolitical shocks change how drivers respond to prices?
 
-Monthly US gasoline demand, 2000 to today, built from public APIs and cleaned with pandas:
+Monthly US gasoline demand, 2000 to today, built from official public sources (no API keys) and cleaned with pandas:
 
 | Source | Series |
 |---|---|
-| FRED | retail gasoline price (APU000074714), vehicle miles traveled (TRFVOLUSM227NFWA), real disposable income (DSPIC96), CPI-U (CPIAUCSL) |
-| EIA | gasoline consumption: US product supplied of finished motor gasoline, thousand barrels/day (MGFUPUS2). FRED only carries gasoline spending quarterly, so the monthly quantity comes from EIA, FRED's own upstream source |
+| EIA | retail regular gasoline price, $/gal (EMM_EPMR_PTE_NUS_DPG); gasoline consumption, US product supplied of finished motor gasoline, thousand barrels/day (MGFUPUS2) |
+| BLS | CPI-U all items, seasonally adjusted (CUSR0000SA0), via the keyless public API v1 |
+| BEA | real disposable personal income (A067RX), from the monthly NIPA flat file |
 | yfinance | WTI crude futures (CL=F), Energy Select Sector SPDR (XLE) |
 | Caldara and Iacoviello | Geopolitical Risk Index (GPR, threats and acts sub-indices) |
 | Hand-coded | war dummies (Afghanistan, Iraq, Libya, ISIS campaign, Russia-Ukraine, Israel-Gaza, Israel-Iran) and a COVID lockdown control |
@@ -80,8 +81,9 @@ python scripts/run_analysis.py      # all models -> reports/results.md and figur
 streamlit run app/streamlit_app.py  # dashboard
 ```
 
-FRED is read through its official API when `FRED_API_KEY` is set (environment variable, Streamlit secret or Colab secret; free at fred.stlouisfed.org/docs/api/api_key.html) and its public CSV endpoint otherwise. EIA needs no key, Yahoo through yfinance, and GPR from the
-authors' published spreadsheet. If every source is unreachable the code falls back to clearly labelled synthetic
+No API keys or accounts are needed: EIA and GPR are spreadsheet downloads, BLS is read through its keyless public
+API v1, BEA through its published monthly flat file, and Yahoo through yfinance. If every source is unreachable the
+code falls back to clearly labelled synthetic
 data so it can still be tested (`GASDEMAND_OFFLINE=1` forces this); never report numbers from that mode.
 
 ### Colab

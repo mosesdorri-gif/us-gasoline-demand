@@ -3,7 +3,7 @@ name: Refresh data and results
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 12 20 * *"   # monthly, after most FRED releases
+    - cron: "0 12 20 * *"   # monthly, after the EIA, BLS and BEA releases
   push:
     branches: [main]
     paths: ["gasdemand/**", "scripts/**", "requirements.txt"]
@@ -23,8 +23,6 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Download, clean and merge
-        env:
-          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python scripts/build_dataset.py
       - name: Run the analysis
         run: python scripts/run_analysis.py

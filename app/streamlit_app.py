@@ -65,7 +65,7 @@ df_all, synthetic = get_data()
 months = [str(p) for p in df_all.index]
 
 st.title("US gasoline demand")
-st.caption("FRED, yfinance (CL=F, XLE) and the Caldara-Iacoviello Geopolitical Risk Index, monthly, cleaned with pandas.")
+st.caption("EIA, BLS, BEA, yfinance (CL=F, XLE) and the Caldara-Iacoviello Geopolitical Risk Index, monthly, cleaned with pandas.")
 if synthetic:
     st.error("Live sources were unreachable, so this app is showing SYNTHETIC data. Results are not real. "
              "Run `python scripts/build_dataset.py` with internet access to create data/merged_monthly.csv.")

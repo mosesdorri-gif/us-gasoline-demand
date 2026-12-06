@@ -1,17 +1,17 @@
-"""Download and merge the monthly dataset.
+"""Download and merge the monthly dataset. No API keys are needed anywhere.
 
-Sources
--------
-EIA:
-    MGFUPUS2          US product supplied of finished motor gasoline (thousand barrels/day): consumption
-FRED (official API with FRED_API_KEY; public CSV endpoint otherwise):
-    APU000074714      Average price, gasoline, unleaded regular, US city average ($/gal)
-    TRFVOLUSM227NFWA  Vehicle miles traveled (millions of miles, NSA), secondary demand measure
-    DSPIC96           Real disposable personal income (billions of chained 2017 $)
-    CPIAUCSL          CPI-U, all items (1982-84=100)
+Sources (official primary publishers)
+-------------------------------------
+EIA (spreadsheet downloads):
+    EMM_EPMR_PTE_NUS_DPG  US regular gasoline retail price, all formulations ($/gal)
+    MGFUPUS2              US product supplied of finished motor gasoline (thousand barrels/day): consumption
+BLS (public API v1, no registration):
+    CUSR0000SA0           CPI-U, all items, seasonally adjusted (1982-84=100)
+BEA (NIPA monthly flat file):
+    A067RX                Real disposable personal income (billions of chained dollars)
 yfinance:
-    CL=F              WTI crude oil front-month futures ($/bbl), monthly mean of daily closes
-    XLE               Energy Select Sector SPDR ETF, monthly mean of daily closes
+    CL=F                  WTI crude oil front-month futures ($/bbl), monthly mean of daily closes
+    XLE                   Energy Select Sector SPDR ETF, monthly mean of daily closes
 Caldara & Iacoviello Geopolitical Risk Index (GPR), monthly:
     https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls
 War dummies are built from the WAR_PERIODS table below.
@@ -20,33 +20,26 @@ from __future__ import annotations
 
 import io
 import os
-import re
+import time
 import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-FRED_SERIES = {
-    "gas_price": "APU000074714",
-    "vmt": "TRFVOLUSM227NFWA",
-    "income": "DSPIC96",
-    "cpi": "CPIAUCSL",
-}
-# Tried in order if the main ID is unavailable (FRED occasionally renames or retires series).
-FRED_FALLBACKS = {
-    "gas_price": ["GASREGCOVM", "GASREGM"],
-    "income": ["W875RX1"],
-}
-OPTIONAL = {"vmt"}
+UA = {"User-Agent": "Mozilla/5.0 (research; gasoline demand project)"}
+EIA_XLS = "https://www.eia.gov/dnav/pet/hist_xls/{sid}m.xls"
+EIA_SERIES = {"gas_price": "EMM_EPMR_PTE_NUS_DPG", "gas_consumption": "MGFUPUS2"}
+BLS_API = "https://api.bls.gov/publicAPI/v1/timeseries/data/"
+BLS_CPI = "CUSR0000SA0"
+BEA_NIPA_MONTHLY = "https://apps.bea.gov/national/Release/TXT/NipaDataM.txt"
+BEA_INCOME = "A067RX"
 YF_TICKERS = {"wti": "CL=F", "xle": "XLE"}
-# FRED has no monthly gasoline quantity series (its PCE gasoline data is quarterly), so consumption comes from
-# EIA's own monthly series: US product supplied of finished motor gasoline, thousand barrels per day. The
-# spreadsheet download needs no key. If it fails, vehicle miles traveled (FRED) stands in as a driving proxy.
-EIA_GASOLINE_XLS = "https://www.eia.gov/dnav/pet/hist_xls/MGFUPUS2m.xls"
 GPR_URL = "https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls"
-FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}"
-FRED_API = "https://api.stlouisfed.org/fred/series/observations"
+SOURCE_LABELS = {
+    "gas_price": f"EIA {EIA_SERIES['gas_price']}", "gas_consumption": f"EIA {EIA_SERIES['gas_consumption']}",
+    "cpi": f"BLS {BLS_CPI}", "income": f"BEA {BEA_INCOME}",
+}
 
 # Major conflicts with plausible oil-market or US-demand relevance.
 # End=None means ongoing at the time of the last observation.
@@ -68,77 +61,62 @@ MERGED_CSV = DATA_DIR / "merged_monthly.csv"
 
 
 # ---------------------------------------------------------------- fetchers
-def fred_api_key() -> str | None:
-    """FRED API key from FRED_API_KEY in the environment, Streamlit secrets or Colab secrets.
-
-    Whitespace is stripped: a key pasted with a trailing newline makes FRED answer 400 Bad Request.
-    """
-    key = os.environ.get("FRED_API_KEY")
-    if not key:
-        try:
-            import streamlit as st
-
-            key = st.secrets.get("FRED_API_KEY")
-        except Exception:
-            key = None
-    if not key:
-        try:
-            from google.colab import userdata  # type: ignore
-
-            key = userdata.get("FRED_API_KEY")
-        except Exception:
-            key = None
-    return key.strip() if key else None
-
-
-def fetch_fred(series_id: str, retries: int = 3) -> pd.Series:
-    """Official FRED API when a key is available (works from cloud machines); else the public CSV endpoint."""
-    import time
-
+def _get(url: str, retries: int = 3, **kw):
     import requests
 
-    key = fred_api_key()
-    if not key:
-        retries = 1  # the public endpoint often times out from cloud machines; fail fast and say why
     last = None
     for attempt in range(retries):
         try:
-            if key:
-                r = requests.get(FRED_API, timeout=60, params={
-                    "series_id": series_id, "api_key": key, "file_type": "json"})
-                r.raise_for_status()
-                obs = pd.DataFrame(r.json()["observations"])
-                s = pd.to_numeric(obs["value"], errors="coerce")  # FRED marks missing values as "."
-                s.index = pd.to_datetime(obs["date"]).dt.to_period("M")
-            else:
-                r = requests.get(FRED_CSV.format(sid=series_id), timeout=20, headers={"User-Agent": "Mozilla/5.0"})
-                r.raise_for_status()
-                df = pd.read_csv(io.StringIO(r.text))
-                s = pd.to_numeric(df[series_id], errors="coerce")
-                s.index = pd.to_datetime(df[df.columns[0]]).dt.to_period("M")
-            return s.dropna()
+            r = requests.get(url, timeout=90, headers=UA, **kw)
+            r.raise_for_status()
+            return r
         except Exception as exc:
             last = exc
-            if getattr(getattr(exc, "response", None), "status_code", None) in (400, 404):
-                break  # series does not exist; no point retrying
-            time.sleep(2 * (attempt + 1))
+            time.sleep(3 * (attempt + 1))
     raise last
 
 
-def fetch_eia_gasoline() -> pd.Series:
-    import requests
-
-    r = requests.get(EIA_GASOLINE_XLS, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
-    r.raise_for_status()
-    raw = pd.read_excel(io.BytesIO(r.content), sheet_name="Data 1", skiprows=2)
+def fetch_eia(series_id: str) -> pd.Series:
+    """Monthly EIA series from its 'Data 1' spreadsheet (first column dates, second values)."""
+    raw = pd.read_excel(io.BytesIO(_get(EIA_XLS.format(sid=series_id)).content), sheet_name="Data 1", skiprows=2)
     s = pd.to_numeric(raw.iloc[:, 1], errors="coerce")
     s.index = pd.to_datetime(raw.iloc[:, 0]).dt.to_period("M")
     return s.dropna()
 
 
-def redact(text: str) -> str:
-    """Never let an API key reach a log file."""
-    return re.sub(r"(api_key=)[^&\s)]+", r"\1REDACTED", str(text))
+def fetch_bls(series_id: str, start_year: int = 1998) -> pd.Series:
+    """BLS public API v1 (keyless): at most 10 years per request, so the range is requested in chunks."""
+    import requests
+
+    end_year = pd.Timestamp.today().year
+    rows = []
+    for a in range(start_year, end_year + 1, 10):
+        b = min(a + 9, end_year)
+        r = requests.post(BLS_API, json={"seriesid": [series_id], "startyear": str(a), "endyear": str(b)},
+                          timeout=90, headers=UA)
+        r.raise_for_status()
+        js = r.json()
+        if js.get("status") != "REQUEST_SUCCEEDED":
+            raise RuntimeError(f"BLS: {js.get('message')}")
+        for d in js["Results"]["series"][0]["data"]:
+            if d["period"].startswith("M") and d["period"] != "M13":
+                rows.append((pd.Period(f"{d['year']}-{d['period'][1:]}", "M"), float(d["value"])))
+    s = pd.Series(dict(rows)).sort_index()
+    s.index = pd.PeriodIndex(s.index, freq="M")
+    return s
+
+
+def fetch_bea_monthly(series_code: str) -> pd.Series:
+    """One series from BEA's monthly NIPA flat file (columns: series code, period like 2020M01, value)."""
+    raw = pd.read_csv(io.StringIO(_get(BEA_NIPA_MONTHLY).text), dtype=str)
+    raw.columns = [c.strip().strip("%") for c in raw.columns]
+    code_col, per_col, val_col = raw.columns[:3]
+    sub = raw[raw[code_col].str.strip() == series_code]
+    if sub.empty:
+        raise RuntimeError(f"BEA series {series_code} not found in {BEA_NIPA_MONTHLY}")
+    s = pd.to_numeric(sub[val_col].str.replace(",", ""), errors="coerce")
+    s.index = pd.PeriodIndex(sub[per_col].str.replace("M", "-"), freq="M")
+    return s.dropna().sort_index()
 
 
 def fetch_yf_monthly(ticker: str, start: str = "1998-01-01") -> pd.Series:
@@ -153,7 +131,7 @@ def fetch_yf_monthly(ticker: str, start: str = "1998-01-01") -> pd.Series:
 
 
 def fetch_gpr() -> pd.DataFrame:
-    raw = pd.read_excel(GPR_URL)
+    raw = pd.read_excel(io.BytesIO(_get(GPR_URL).content))
     raw["month"] = pd.to_datetime(raw["month"]).dt.to_period("M")
     keep = {"GPR": "gpr", "GPRT": "gpr_threats", "GPRA": "gpr_acts"}
     out = raw.set_index("month")[[c for c in keep if c in raw.columns]].rename(columns=keep)
@@ -214,11 +192,11 @@ def clean_series(s: pd.Series, name: str, log: list[str], max_gap: int = 2) -> p
     return s
 
 
-def merge_sources(fred: dict[str, pd.Series], yf: dict[str, pd.Series], gpr: pd.DataFrame,
+def merge_sources(macro: dict[str, pd.Series], yf: dict[str, pd.Series], gpr: pd.DataFrame,
                   start: str = DEFAULT_START) -> pd.DataFrame:
     """Clean each source with pandas, align on a monthly PeriodIndex, add dummies and features."""
     log: list[str] = []
-    parts = {k: clean_series(v, k, log) for k, v in {**fred, **yf}.items()}
+    parts = {k: clean_series(v, k, log) for k, v in {**macro, **yf}.items()}
     parts.update({c: clean_series(gpr[c], c, log) for c in gpr.columns})
     df = pd.concat(parts, axis=1).sort_index()
     df = df[df.index >= pd.Period(start, "M")]
@@ -234,40 +212,23 @@ def merge_sources(fred: dict[str, pd.Series], yf: dict[str, pd.Series], gpr: pd.
     return out
 
 
-def fetch_fred_with_fallback(key: str, log: list[str]) -> pd.Series | None:
-    for sid in [FRED_SERIES[key]] + FRED_FALLBACKS.get(key, []):
-        try:
-            s = fetch_fred(sid)
-            log.append(f"{key}: FRED {sid}, {len(s)} obs")
-            return s
-        except Exception as exc:
-            log.append(f"{key}: FRED {sid} failed ({redact(exc)})")
-    if key in OPTIONAL:
-        return None
-    raise RuntimeError(f"No FRED series available for {key}: " + "; ".join(log))
-
-
 def build_live(start: str = DEFAULT_START) -> pd.DataFrame:
     """Download every source, report all failures together, then clean and merge."""
-    log: list[str] = [f"FRED via {'official API (key found)' if fred_api_key() else 'public CSV endpoint (no key)'}"]
-    errors = []
-    fred = {}
-    for k in FRED_SERIES:
+    log: list[str] = []
+    errors: list[str] = []
+    jobs = {
+        "gas_price": lambda: fetch_eia(EIA_SERIES["gas_price"]),
+        "gas_consumption": lambda: fetch_eia(EIA_SERIES["gas_consumption"]),
+        "cpi": lambda: fetch_bls(BLS_CPI),
+        "income": lambda: fetch_bea_monthly(BEA_INCOME),
+    }
+    macro = {}
+    for k, fn in jobs.items():
         try:
-            s = fetch_fred_with_fallback(k, log)
-            if s is not None:
-                fred[k] = s
+            macro[k] = fn()
+            log.append(f"{k}: {SOURCE_LABELS[k]}, {len(macro[k])} months ({macro[k].index.min()} to {macro[k].index.max()})")
         except Exception as exc:
-            errors.append(redact(exc)[:300])
-    try:
-        fred["gas_consumption"] = fetch_eia_gasoline()
-        log.append(f"gas_consumption: EIA MGFUPUS2 (thousand barrels/day), {len(fred['gas_consumption'])} months")
-    except Exception as exc:
-        if "vmt" in fred:
-            fred["gas_consumption"] = fred["vmt"]
-            log.append(f"gas_consumption: EIA download failed ({redact(exc)[:120]}); using vehicle miles traveled instead")
-        else:
-            errors.append(f"EIA gasoline: {redact(exc)}"[:300])
+            errors.append(f"{k} ({SOURCE_LABELS[k]}): {exc}"[:300])
     yf = {}
     for k, t in YF_TICKERS.items():
         try:
@@ -275,15 +236,16 @@ def build_live(start: str = DEFAULT_START) -> pd.DataFrame:
             log.append(f"{k}: yfinance {t}, {len(yf[k])} months")
         except Exception as exc:
             errors.append(f"yfinance {t}: {exc}"[:300])
+    gpr = None
     try:
         gpr = fetch_gpr()
-        log.append(f"gpr: {len(gpr)} months")
+        log.append(f"gpr: Caldara-Iacoviello, {len(gpr)} months")
     except Exception as exc:
         errors.append(f"GPR: {exc}"[:300])
     print("\n".join(log))
     if errors:
         raise RuntimeError("Downloads failed:\n- " + "\n- ".join(errors))
-    out = merge_sources(fred, yf, gpr, start)
+    out = merge_sources(macro, yf, gpr, start)
     out.attrs["cleaning_log"] = log + out.attrs["cleaning_log"]
     return out
 
@@ -350,7 +312,7 @@ def load(prefer: str = "auto") -> pd.DataFrame:
 
     prefer="auto" tries, in order:
       1. data/merged_monthly.csv, if present (written by scripts/build_dataset.py)
-      2. a live download from FRED / yfinance / GPR, cleaned with pandas
+      2. a live download from EIA / BLS / BEA / yfinance / GPR, cleaned with pandas
       3. synthetic data, with a warning (offline testing only)
     Set GASDEMAND_OFFLINE=1 to force synthetic data.
     """

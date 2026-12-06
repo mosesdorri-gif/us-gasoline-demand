@@ -1,4 +1,4 @@
-"""Download FRED, yfinance and GPR data, clean and merge with pandas, write data/merged_monthly.csv."""
+"""Download EIA, BLS, BEA, yfinance and GPR data, clean and merge with pandas, write data/merged_monthly.csv."""
 import sys
 from pathlib import Path
 

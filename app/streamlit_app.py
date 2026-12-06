@@ -1,0 +1,272 @@
+"""Streamlit dashboard: history, elasticity, demand classes, regimes and forecasts.
+
+    streamlit run app/streamlit_app.py
+"""
+import sys
+import warnings
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+warnings.filterwarnings("ignore")
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import plotly.express as px  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
+import streamlit as st  # noqa: E402
+
+from gasdemand import data as D, evaluation as E, research as Q, regression as R, segments as S, timeseries as T  # noqa: E402
+from gasdemand.plots import SERIES  # noqa: E402
+
+st.set_page_config(page_title="US Gasoline Demand", layout="wide")
+LAYOUT = dict(template="plotly_white", margin=dict(l=10, r=10, t=40, b=10), colorway=SERIES, hovermode="x unified")
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner="Loading data...")
+def get_data():
+    df = D.load()
+    return df, bool(df.attrs.get("synthetic"))
+
+
+@st.cache_data(show_spinner="Fitting regression...")
+def get_regression(start, end):
+    return R.run_all(_window(start, end))
+
+
+@st.cache_data(show_spinner="Estimating interaction and IV models...")
+def get_research(start, end):
+    return Q.run_all(_window(start, end))
+
+
+@st.cache_data(show_spinner="Running rolling-origin forecasts (about a minute)...")
+def get_evaluation(col, end, n_origins):
+    return E.rolling_origin(_window(None, end), col, n_origins=n_origins)
+
+
+@st.cache_data(show_spinner="Fitting ARIMA (and GARCH if needed)...")
+def get_forecast(col, horizon, end):
+    df = _window(None, end)
+    return T.analyse(df, col, horizon=horizon)
+
+
+def _window(start, end):
+    df, _ = get_data()
+    if start is not None:
+        df = df[df.index >= pd.Period(start, "M")]
+    return df[df.index <= pd.Period(end, "M")]
+
+
+def ts(idx):
+    return idx.to_timestamp()
+
+
+df_all, synthetic = get_data()
+months = [str(p) for p in df_all.index]
+
+st.title("US gasoline demand")
+st.caption("FRED, yfinance (CL=F, XLE) and the Caldara-Iacoviello Geopolitical Risk Index, monthly, cleaned with pandas.")
+if synthetic:
+    st.error("Live sources were unreachable, so this app is showing SYNTHETIC data. Results are not real. "
+             "Run `python scripts/build_dataset.py` with internet access to create data/merged_monthly.csv.")
+
+with st.sidebar:
+    st.header("Controls")
+    start, end = st.select_slider("History window", options=months, value=(months[0], months[-1]))
+    horizon = st.slider("Forecast horizon (months)", 1, 36, 12)
+    fc_series = st.radio("Forecast series", list(T.SERIES), format_func=T.SERIES.get)
+    k_choice = st.slider("Number of regimes (0 = choose by silhouette)", 0, 6, 0)
+    st.divider()
+    st.subheader("What-if")
+    dp = st.slider("Change in real gasoline price (%)", -50, 100, 20, step=5)
+
+df = _window(start, end)
+if len(df) < 60:
+    st.warning("Pick at least 60 months so the models have enough data.")
+    st.stop()
+
+tab_q, tab_hist, tab_reg, tab_cls, tab_reg_k, tab_fc, tab_ev = st.tabs(
+    ["Research question", "History & EDA", "Elasticity regression", "High/low demand", "Regimes (K-means + PCA)",
+     "Forecast", "Forecast evaluation"])
+
+# ------------------------------------------------------------------ research question
+with tab_q:
+    st.header("Did geopolitical shocks change how US drivers respond to gas prices?")
+    rq = get_research(start, end)
+    st.success(rq["answer"])
+    t = rq["interactions"]["table"]
+    c = st.columns(3)
+    for col_, shock in zip(c, t.index):
+        r_ = t.loc[shock]
+        col_.metric(shock, f"{r_['elasticity_shock']:.3f}", f"{r_['difference']:+.3f} vs. calm (p = {r_['p_value']:.3f})",
+                    delta_color="off")
+    ro = rq["rolling"]
+    fig = go.Figure([
+        go.Scatter(x=ts(ro.index), y=ro["elasticity"] + 1.96 * ro["se"], line=dict(width=0), showlegend=False, hoverinfo="skip"),
+        go.Scatter(x=ts(ro.index), y=ro["elasticity"] - 1.96 * ro["se"], fill="tonexty", fillcolor="rgba(37,125,224,0.15)",
+                   line=dict(width=0), name="95% band"),
+        go.Scatter(x=ts(ro.index), y=ro["elasticity"], name="elasticity", line=dict(color=SERIES[0], width=2)),
+    ])
+    st.plotly_chart(fig.update_layout(title="Rolling 60-month price elasticity", height=320, **LAYOUT), width="stretch")
+    g = go.Figure(go.Scatter(x=ts(ro.index), y=ro["gpr_avg"], name="GPR", line=dict(color=SERIES[1], width=2)))
+    st.plotly_chart(g.update_layout(title="Geopolitical Risk Index, 60-month average", height=240, **LAYOUT), width="stretch")
+    st.subheader("Correcting for price endogeneity (2SLS)")
+    iv, iv1 = rq["iv"], rq["iv_wti_only"]
+    st.dataframe(pd.concat([iv["compare"], iv1["compare"].iloc[:, 1:]], axis=1).round(4), width="stretch")
+    fs = iv["first_stage"]
+    st.markdown(f"First-stage partial F = **{fs['first_stage_partial_F']:.1f}** (weak if below 10), partial R² = "
+                f"{fs['first_stage_partial_R2']:.3f}.")
+    st.dataframe(iv["tests"][["stat", "p_value"]].round(4), width="stretch")
+    st.caption(rq["iv_note"])
+
+# ------------------------------------------------------------------ history
+with tab_hist:
+    choices = {"Consumption (real PCE index)": "gas_consumption", "Real gasoline price ($/gal)": "real_gas_price",
+               "Real WTI ($/bbl)": "real_wti", "XLE ($)": "xle", "Geopolitical Risk Index": "gpr",
+               "Real disposable income ($bn)": "income", "CPI inflation, y/y (%)": "inflation_yoy"}
+    pick = st.multiselect("Series (each gets its own panel)", list(choices), default=list(choices)[:2] + ["Geopolitical Risk Index"])
+    for name in pick:
+        c = choices[name]
+        fig = go.Figure(go.Scatter(x=ts(df.index), y=df[c], name=name, line=dict(color=SERIES[0], width=2)))
+        for w in [w for w in D.WAR_PERIODS if w in df and df[w].any()]:
+            on = df.index[df[w] == 1]
+            fig.add_vrect(x0=ts(on)[0], x1=ts(on)[-1], fillcolor="#f2a600", opacity=0.10, line_width=0,
+                          annotation_text=w.replace("war_", "").replace("_", "-"), annotation_position="top left",
+                          annotation_font_size=9)
+        fig.update_layout(title=name, height=260, **LAYOUT)
+        st.plotly_chart(fig, width="stretch")
+    c1, c2 = st.columns(2)
+    cols = ["ln_q", "ln_p", "ln_y", "ln_wti", "ln_xle", "ln_gpr", "inflation_yoy"]
+    corr = df[cols].corr()
+    c1.plotly_chart(px.imshow(corr, text_auto=".2f", zmin=-1, zmax=1, color_continuous_scale=["#1757ac", "#efefef", "#c4501b"],
+                              title="Correlation matrix").update_layout(height=420, margin=LAYOUT["margin"]),
+                    width="stretch")
+    sc = px.scatter(df.assign(year=df.index.year), x="ln_p", y="ln_q", color="year", color_continuous_scale="Blues",
+                    title="ln price vs. ln consumption")
+    c2.plotly_chart(sc.update_layout(height=420, template="plotly_white"), width="stretch")
+    st.dataframe(df[list(choices.values())].describe().T.round(2), width="stretch")
+
+# ------------------------------------------------------------------ regression
+with tab_reg:
+    reg = get_regression(start, end)
+    s, dec = reg["summary"], reg["decisions"]
+    m = st.columns(5)
+    m[0].metric("Price elasticity", f"{s['price_elasticity']:.3f}", help="% change in consumption for a 1% price change")
+    m[1].metric("Income elasticity", f"{s['income_elasticity']:.3f}")
+    m[2].metric("R / R²", f"{s['R']:.3f} / {s['R2']:.3f}")
+    m[3].metric("Adjusted R²", f"{s['adj_R2']:.3f}")
+    m[4].metric("F statistic", f"{s['F']:.0f}", help=f"p = {s['F_p_value']:.1e}")
+    hac = reg["model_hac"]
+    st.info(f"What-if: a {dp:+d}% real price change implies about "
+            f"**{((1 + dp / 100) ** s['price_elasticity'] - 1) * 100:+.2f}%** consumption "
+            f"(HAC 95% CI for the elasticity: {hac.conf_int().loc['ln_p', 0]:.3f} to {hac.conf_int().loc['ln_p', 1]:.3f}).")
+    st.markdown("**What the tests decided:** " + ("; ".join(dec["remedies"]) or "plain OLS is adequate")
+                + f". Inference uses **{dec['inference_se']}** standard errors.")
+    c1, c2 = st.columns(2)
+    c1.subheader("VIF, all candidates")
+    c1.dataframe(reg["vif_full"].round(2), width="stretch")
+    c2.subheader("Partial F tests")
+    c2.dataframe(reg["partial_f"].round(4), width="stretch")
+    st.subheader("Coefficients under each remedy")
+    st.dataframe(reg["comparison"].round(4), width="stretch")
+    if reg["penalized"] is not None:
+        st.subheader("Ridge and Lasso (time-series CV)")
+        st.dataframe(reg["penalized"].round(4), width="stretch")
+    c1, c2 = st.columns(2)
+    c1.subheader("Normality tests")
+    c1.dataframe(reg["diagnostics"].normality.round(4), width="stretch")
+    c2.subheader("Constant-variance tests")
+    c2.dataframe(reg["diagnostics"].heteroskedasticity.round(4), width="stretch")
+    h = reg["hessian"]
+    st.caption(f"Hessian of the log-likelihood: negative definite = {h['negative_definite']}, "
+               f"condition number = {h['condition_number']:.2e}. Durbin-Watson = {reg['diagnostics'].durbin_watson:.2f}.")
+    res = reg["model"]
+    osm = np.sort(res.resid.values)
+    from scipy import stats
+    th = stats.norm.ppf((np.arange(1, len(osm) + 1) - 0.5) / len(osm))
+    c1, c2 = st.columns(2)
+    qq = go.Figure([go.Scatter(x=th, y=(osm - osm.mean()) / osm.std(), mode="markers", name="residuals",
+                               marker=dict(color=SERIES[0], size=5)),
+                    go.Scatter(x=[-3.2, 3.2], y=[-3.2, 3.2], mode="lines", name="normal", line=dict(color=SERIES[1]))])
+    c1.plotly_chart(qq.update_layout(title="QQ plot", height=380, template="plotly_white"), width="stretch")
+    infl = reg["influence"].copy()
+    infl["month"] = infl.index.astype(str)
+    infl["flagged"] = infl.index.isin(reg["flagged"])
+    ip = px.scatter(infl, x="leverage", y="student_resid", size="cooks_d", color="flagged", hover_name="month",
+                    color_discrete_map={False: SERIES[0], True: SERIES[1]}, title="Leverage vs. studentized residual")
+    c2.plotly_chart(ip.update_layout(height=380, template="plotly_white"), width="stretch")
+
+# ------------------------------------------------------------------ classification
+with tab_cls:
+    cls = S.classify(df)
+    st.markdown("A month is **high demand** when de-trended, de-seasonalised consumption is above its median. "
+                f"Models use last month's data only. Test set: {cls['n_test']} months from {cls['test_start']}.")
+    st.dataframe(cls["metrics"].drop(columns="confusion").astype(float).round(3), width="stretch")
+    st.caption(f"Majority-class baseline accuracy: {cls['baseline_accuracy']:.3f}")
+    pr = cls["probs"].copy()
+    fig = go.Figure([go.Scatter(x=ts(pr.index), y=pr[c], name=c, line=dict(color=SERIES[i])) for i, c in enumerate(pr)])
+    lab = cls["labels"].reindex(pr.index)
+    fig.add_trace(go.Scatter(x=ts(pr.index), y=lab, mode="markers", name="actual (1 = high)",
+                             marker=dict(color="#191919", size=5)))
+    st.plotly_chart(fig.update_layout(title="Predicted probability of a high-demand month", height=360, **LAYOUT),
+                    width="stretch")
+    st.bar_chart(cls["importance"], horizontal=True)
+
+# ------------------------------------------------------------------ regimes
+with tab_reg_k:
+    rg = S.regimes(df, k=k_choice or None)
+    lab = rg["labels"]
+    pcs = rg["pcs"].assign(regime=lab.map(lambda g: f"{g}: {rg['names'][g]}"), month=lab.index.astype(str))
+    ev = rg["explained_variance"]
+    c1, c2 = st.columns([1, 1.4])
+    f1 = px.scatter(pcs, x="PC1", y="PC2", color="regime", hover_name="month", color_discrete_sequence=SERIES,
+                    title=f"PCA space (PC1 {ev[0]:.0%}, PC2 {ev[1]:.0%}), k = {rg['k']}")
+    c1.plotly_chart(f1.update_layout(height=420, template="plotly_white", legend=dict(orientation="h", y=-0.25)),
+                    width="stretch")
+    p = df.loc[lab.index, "real_gas_price"]
+    f2 = px.scatter(x=ts(p.index), y=p.values, color=pcs["regime"].values, color_discrete_sequence=SERIES,
+                    title="Regimes over time (real gasoline price)", labels={"x": "", "y": "$/gal"})
+    c2.plotly_chart(f2.update_layout(height=420, template="plotly_white", showlegend=False), width="stretch")
+    st.dataframe(rg["profile"].round(3), width="stretch")
+    st.caption("Silhouette by k: " + ", ".join(f"{k}: {v:.3f}" for k, v in rg["silhouette"].items()))
+
+# ------------------------------------------------------------------ forecast
+with tab_fc:
+    f = get_forecast(fc_series, horizon, end)
+    a = f["arch"]
+    st.markdown(f"**ARIMA{f['order']} x {f['seasonal_order'][:3]}_12** chosen by AIC. Engle ARCH test p = {a['LM_p']:.4f}: "
+                + ("constant variance rejected, so **GARCH(1,1)** sets the forecast bands."
+                   if a["reject_constant_variance"] else "constant variance not rejected, so **no GARCH**."))
+    hist = np.exp(df[fc_series])
+    fc = f["forecast"]
+    fig = go.Figure([
+        go.Scatter(x=ts(hist.index), y=hist, name="history", line=dict(color=SERIES[0], width=2)),
+        go.Scatter(x=ts(fc.index), y=fc["upper_95"], line=dict(width=0), showlegend=False, hoverinfo="skip"),
+        go.Scatter(x=ts(fc.index), y=fc["lower_95"], fill="tonexty", fillcolor="rgba(244,114,48,0.18)",
+                   line=dict(width=0), name="95% band"),
+        go.Scatter(x=ts(fc.index), y=fc["mean"], name="forecast", line=dict(color=SERIES[1], width=2)),
+    ])
+    st.plotly_chart(fig.update_layout(title=f["label"], height=440, **LAYOUT), width="stretch")
+    st.caption("The forecast is fitted on all data up to the end of the history window, so you can move the window "
+               "back in time and compare the forecast with what happened.")
+    st.dataframe(fc.round(3), width="stretch")
+    with st.expander("Stationarity tests and ARIMA grid"):
+        st.dataframe(f["stationarity"].round(4))
+        st.dataframe(f["grid"].head(10))
+
+# ------------------------------------------------------------------ evaluation
+with tab_ev:
+    st.markdown(E.__doc__)
+    ev_series = st.radio("Series to evaluate", list(T.SERIES), format_func=T.SERIES.get, key="ev_series", horizontal=True)
+    n_orig = st.slider("Number of forecast origins", 12, 72, 36, step=6)
+    if st.button("Run evaluation"):
+        ev = get_evaluation(ev_series, end, n_orig)
+        st.markdown(f"ARIMA{ev['order']} x {ev['seasonal_order'][:3]}_12, order chosen on data before the first origin.")
+        st.subheader("Errors (% of actual level)")
+        st.dataframe(ev["scores"], width="stretch")
+        st.subheader("Diebold-Mariano tests")
+        st.dataframe(ev["dm"].round(4), width="stretch")
+        f1 = ev["forecasts"][ev["forecasts"].h == 1].set_index("target")
+        fig = go.Figure([go.Scatter(x=ts(f1.index), y=np.exp(f1[m]), name=m, line=dict(color=SERIES[i % 8], width=2 if m == "actual" else 1.5))
+                         for i, m in enumerate(["actual"] + ev["models"])])
+        st.plotly_chart(fig.update_layout(title="1-month-ahead forecasts vs. actual", height=380, **LAYOUT), width="stretch")

@@ -100,10 +100,12 @@ def fetch_bls(series_id: str, start_year: int = 1998) -> pd.Series:
             raise RuntimeError(f"BLS: {js.get('message')}")
         for d in js["Results"]["series"][0]["data"]:
             if d["period"].startswith("M") and d["period"] != "M13":
-                rows.append((pd.Period(f"{d['year']}-{d['period'][1:]}", "M"), float(d["value"])))
+                # BLS marks months it did not publish (e.g. Oct 2025, during the shutdown) with "-"
+                v = pd.to_numeric(d["value"], errors="coerce")
+                rows.append((pd.Period(f"{d['year']}-{d['period'][1:]}", "M"), v))
     s = pd.Series(dict(rows)).sort_index()
     s.index = pd.PeriodIndex(s.index, freq="M")
-    return s
+    return s.dropna()
 
 
 def fetch_bea_monthly(series_code: str) -> pd.Series:

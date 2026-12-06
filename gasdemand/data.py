@@ -84,6 +84,8 @@ def fetch_fred(series_id: str, retries: int = 3) -> pd.Series:
     import requests
 
     key = fred_api_key()
+    if not key:
+        retries = 1  # the public endpoint often times out from cloud machines; fail fast and say why
     last = None
     for attempt in range(retries):
         try:
@@ -95,7 +97,7 @@ def fetch_fred(series_id: str, retries: int = 3) -> pd.Series:
                 s = pd.to_numeric(obs["value"], errors="coerce")  # FRED marks missing values as "."
                 s.index = pd.to_datetime(obs["date"]).dt.to_period("M")
             else:
-                r = requests.get(FRED_CSV.format(sid=series_id), timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+                r = requests.get(FRED_CSV.format(sid=series_id), timeout=20, headers={"User-Agent": "Mozilla/5.0"})
                 r.raise_for_status()
                 df = pd.read_csv(io.StringIO(r.text))
                 s = pd.to_numeric(df[series_id], errors="coerce")

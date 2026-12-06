@@ -165,7 +165,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     df["ln_xle"] = np.log(df["xle"])
     df["ln_gpr"] = np.log(df["gpr"])
     m = df.index.month
-    df["month"] = m
+    df["cal_month"] = m
     df["sin12"] = np.sin(2 * np.pi * m / 12)
     df["cos12"] = np.cos(2 * np.pi * m / 12)
     df["trend"] = np.arange(len(df)) / 12.0

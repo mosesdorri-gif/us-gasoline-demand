@@ -61,7 +61,8 @@ def classify(df: pd.DataFrame, test_frac: float = 0.25, seed: int = 0) -> dict:
     coefs = pd.Series(logit.coef_[0], index=feats).sort_values()
     return {"metrics": pd.DataFrame(out).T, "baseline_accuracy": baseline, "labels": y,
             "test_start": te.index[0], "probs": pd.DataFrame(probs), "importance": importance,
-            "logit_coefs": coefs, "n_train": len(tr), "n_test": len(te)}
+            "logit_coefs": coefs, "n_train": len(tr), "n_test": len(te), "models": models, "features": feats,
+            "confusion": {k: v["confusion"] for k, v in out.items()}, "X_last": data[feats].iloc[-1]}
 
 
 def regime_frame(df: pd.DataFrame) -> pd.DataFrame:

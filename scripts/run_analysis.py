@@ -182,8 +182,10 @@ lines += [
 
 # ---------------- time series
 lines += ["## 5. ARIMA forecasts, ARCH test and GARCH", ""]
+TS, EV = {}, {}
 for i, col in enumerate(["ln_q", "ln_p"]):
     ts = T.analyse(df, col, horizon=24)
+    TS[col] = ts
     bt = T.backtest(df, col)
     P.forecast_plot(ts, df, history_start="2015-01").savefig(FIG / f"08_forecast_{col}.png")
     a = ts["arch"]
@@ -206,6 +208,7 @@ for i, col in enumerate(["ln_q", "ln_p"]):
 lines += ["## 6. Out-of-sample evaluation (rolling origin)", "", E.__doc__.strip().replace("\n", " "), ""]
 for col, label in [("ln_q", "Consumption"), ("ln_p", "Real gasoline price")]:
     ev = E.rolling_origin(df, col)
+    EV[col] = ev
     lines += [f"### {label}: ARIMA{ev['order']} x {ev['seasonal_order'][:3]}_12, {len(ev['forecasts'][ev['forecasts'].h == 1])} origins", "",
               "Errors in % of the actual level.", "", md(ev["scores"], 3), "", "Diebold-Mariano tests:", "",
               md(ev["dm"], 4), ""]
@@ -214,4 +217,85 @@ lines += ["### Do GARCH bands earn their place? (1-step 95% intervals, real gaso
           md(ic), "", "Good intervals cover close to 95% of outcomes; narrower is better only once coverage is right.", ""]
 
 (OUT / "results.md").write_text("\n".join(lines))
+
+# ---------------- key results block for the README (regenerated on every refresh)
+s_, hac, bs = reg["summary"], reg["model_hac"], num["bootstrap"]
+tr = reg["comparison"].loc["ln_p"]
+trim_col = [c for c in reg["comparison"].columns if c.startswith("OLS w/o")][0]
+it = rq["interactions"]["table"]
+ivc, ivf = iv["compare"], iv["first_stage"]
+sarg = iv["tests"].loc["Sargan overidentification (H0: instruments valid)", "p_value"]
+haus = iv["tests"].loc["Wu-Hausman (H0: ln P exogenous)", "p_value"]
+met = cls["metrics"]
+
+
+def ev_line(col, label):
+    e = EV[col]
+    sc = e["scores"]
+    r = sc["RMSE %"]
+    a = sc["MAE %"]
+    dm = e["dm"]
+    parts = []
+    for h in (1, 3):
+        for bench in ("Naive", "Seasonal naive"):
+            row = dm.loc[(h, bench)]
+            parts.append(f"h={h} vs. {bench.lower()}: p = {row['p_value']:.3f}")
+    return (f"| {label} | {r.loc['ARIMA', 1]:.2f} / {r.loc['ARIMA', 3]:.2f} / {r.loc['ARIMA', 12]:.2f} | "
+            f"{a.loc['ARIMA', 1]:.2f} / {a.loc['ARIMA', 3]:.2f} / {a.loc['ARIMA', 12]:.2f} | "
+            f"{r.loc['Naive', 1]:.2f} / {r.loc['Naive', 3]:.2f} / {r.loc['Naive', 12]:.2f} | "
+            f"{r.loc['Seasonal naive', 1]:.2f} / {r.loc['Seasonal naive', 3]:.2f} / {r.loc['Seasonal naive', 12]:.2f} | "
+            + "; ".join(parts) + " |")
+
+
+def garch_flag(col):
+    a = TS[col]["arch"]
+    return f"ARCH LM p = {a['LM_p']:.4f}, {'GARCH(1,1) added' if a['reject_constant_variance'] else 'no GARCH'}"
+
+
+key = [
+    f"_Sample {df.index.min()} to {df.index.max()} ({len(df)} months). Regenerated automatically on every data refresh._",
+    "",
+    f"**Answer to the research question:** {rq['answer']}",
+    "",
+    "| Metric | Value |",
+    "|---|---|",
+    f"| Price elasticity, OLS | {s_['price_elasticity']:.3f} (HAC SE {hac.bse['ln_p']:.3f}, p = {hac.pvalues['ln_p']:.2f}) |",
+    f"| Price elasticity, block-bootstrap 95% CI | [{bs['ci_95'][0]:.3f}, {bs['ci_95'][1]:.3f}] |",
+    f"| Price elasticity without {len(reg['flagged'])} influential months / Huber robust | {tr[trim_col]:.3f} / {tr['Huber RLM']:.3f} |",
+    f"| Income elasticity | {s_['income_elasticity']:.3f} |",
+    f"| R / R² / adjusted R² | {s_['R']:.3f} / {s_['R2']:.3f} / {s_['adj_R2']:.3f} |",
+    f"| Overall F | {s_['F']:.1f} (p = {s_['F_p_value']:.1e}) |",
+    f"| Partial F, geopolitical block | {reg['partial_f'].iloc[0]['F']:.2f} (p = {reg['partial_f'].iloc[0]['p_value']:.3f}) |",
+    "| Elasticity change in high-GPR months | "
+    f"{it.loc['High GPR (top quartile)', 'difference']:+.3f} (p = {it.loc['High GPR (top quartile)', 'p_value']:.2f}) |",
+    "| Elasticity change during oil-relevant wars | "
+    f"{it.loc['Oil-relevant war', 'difference']:+.3f} (p = {it.loc['Oil-relevant war', 'p_value']:.2f}) |",
+    f"| 2SLS elasticity (crude + GPR instruments) | {ivc.iloc[0, 1]:.3f} (HAC SE {ivc.iloc[1, 1]:.3f}) |",
+    f"| First-stage partial F | {ivf['first_stage_partial_F']:.0f} |",
+    f"| Wu-Hausman / Sargan overid p-values | {haus:.3f} / {sarg:.3f} |",
+    "| Classifier accuracy (logit / random forest / baseline) | "
+    f"{met.loc['Logistic regression', 'accuracy']:.2f} / {met.loc['Random forest', 'accuracy']:.2f} / {cls['baseline_accuracy']:.2f} |",
+    "| Classifier ROC AUC (logit / random forest) | "
+    f"{met.loc['Logistic regression', 'roc_auc']:.2f} / {met.loc['Random forest', 'roc_auc']:.2f} |",
+    f"| Regimes (K-means on PCA) | k = {reg_k['k']}, silhouette {reg_k['silhouette'].max():.2f}: "
+    + "; ".join(f"{v} ({int(reg_k['profile'].loc[g, 'months'])} mo)" for g, v in reg_k["names"].items()) + " |",
+    f"| Volatility tests | consumption: {garch_flag('ln_q')}; price: {garch_flag('ln_p')} |",
+    f"| 1-step 95% interval coverage, price (ARIMA / ARIMA+GARCH) | {ic.iloc[0, 0]:.1f}% / {ic.iloc[1, 0]:.1f}% |",
+    "",
+    "Rolling-origin forecasts (errors in % of the actual level, horizons 1 / 3 / 12 months):",
+    "",
+    "| Series | ARIMA RMSE | ARIMA MAE | Naive RMSE | Seasonal-naive RMSE | Diebold-Mariano (ARIMA vs. benchmark) |",
+    "|---|---|---|---|---|---|",
+    ev_line("ln_q", "Consumption"),
+    ev_line("ln_p", "Real price"),
+]
+block = "\n".join(key)
+(OUT / "key_results.md").write_text("# Key results\n\n" + block + "\n")
+readme = ROOT / "README.md"
+START, END = "<!-- KEY_RESULTS_START -->", "<!-- KEY_RESULTS_END -->"
+txt = readme.read_text()
+if START in txt and END in txt and not synthetic:  # never write simulated numbers into the README
+    txt = txt[: txt.index(START) + len(START)] + "\n" + block + "\n" + txt[txt.index(END):]
+    readme.write_text(txt)
+    print("updated README key results")
 print("wrote", OUT / "results.md")

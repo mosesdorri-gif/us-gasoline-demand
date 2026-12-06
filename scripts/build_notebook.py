@@ -13,13 +13,15 @@ MODULES = ["__init__", "data", "regression", "numerics", "research", "segments",
 md = nbf.v4.new_markdown_cell
 code = nbf.v4.new_code_cell
 cells = [
-    md("# US gasoline demand: elasticity, regimes and forecasts\n\n"
+    md("[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mosesdorri-gif/us-gasoline-demand/blob/main/notebooks/gasoline_demand_colab.ipynb)\n\n"
+       "# US gasoline demand: elasticity, regimes and forecasts\n\n"
        "Monthly data from EIA (gasoline price and consumption), BLS (CPI), BEA (real disposable income), yfinance (CL=F crude, XLE) and the "
        "Caldara-Iacoviello Geopolitical Risk Index, with war dummies. Cleaned and merged with pandas.\n\n"
        "No API keys are needed. **Run all cells in order** (Runtime > Run all). The first cells install packages and write the project code "
        "into this runtime, so nothing else needs to be uploaded."),
     md("## 0. Setup"),
-    code("%pip install -q statsmodels scikit-learn arch yfinance xlrd openpyxl tabulate"),
+    code("# Colab already has pandas, statsmodels and scikit-learn; this adds the rest (a no-op where installed)\n"
+         "%pip install -q arch==9.0.0 linearmodels==7.1 yfinance xlrd openpyxl tabulate"),
 ]
 for m in MODULES:
     src = (ROOT / "gasdemand" / f"{m}.py").read_text()

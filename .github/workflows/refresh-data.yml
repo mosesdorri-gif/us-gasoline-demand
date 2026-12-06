@@ -14,7 +14,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,10 +26,19 @@ jobs:
         run: python scripts/build_dataset.py
       - name: Run the analysis
         run: python scripts/run_analysis.py
+      - name: Execute the notebook on real data
+        run: |
+          pip install nbconvert ipykernel
+          python scripts/build_notebook.py
+          mkdir -p /tmp/nbrun && cp notebooks/gasoline_demand_colab.ipynb /tmp/nbrun/
+          cd /tmp/nbrun && jupyter nbconvert --to notebook --execute gasoline_demand_colab.ipynb \
+            --output gasoline_demand_colab.ipynb --ExecutePreprocessor.timeout=1800
+          cp /tmp/nbrun/gasoline_demand_colab.ipynb "$GITHUB_WORKSPACE/notebooks/"
       - name: Commit data and results
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
-          git add data/merged_monthly.csv data/cleaning_log.md reports/ models/ README.md
+          git add data/merged_monthly.csv data/cleaning_log.md reports/ models/ notebooks/ README.md
           git diff --cached --quiet || git commit -m "Refresh data and results"
+          git pull --rebase origin main
           git push

@@ -1,5 +1,7 @@
 # US gasoline demand: did geopolitical shocks change how drivers respond to prices?
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mosesdorri-gif/us-gasoline-demand/blob/main/notebooks/gasoline_demand_colab.ipynb)
+
 Monthly US gasoline demand, 2000 to today, built from official public sources (no API keys) and cleaned with pandas:
 
 | Source | Series |
@@ -126,8 +128,9 @@ data so it can still be tested (`GASDEMAND_OFFLINE=1` forces this); never report
 
 ### Colab
 
-Open `notebooks/gasoline_demand_colab.ipynb` in Colab (File > Open notebook > GitHub, tick "Include private repos",
-or upload the file) and choose Runtime > Run all. The notebook writes the project code into the runtime itself, so
+Click the Open in Colab badge (for a private repo, Colab asks once for GitHub access), or upload
+`notebooks/gasoline_demand_colab.ipynb`, and choose Runtime > Run all. The copy in the repo is executed on real data
+by every refresh, so it shows all outputs and figures on GitHub without running it. The notebook writes the project code into the runtime itself, so
 nothing else needs uploading. The last cell downloads the merged CSV. `scripts/build_notebook.py` regenerates the
 notebook from the package source after code changes.
 

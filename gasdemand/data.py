@@ -65,16 +65,26 @@ MERGED_CSV = DATA_DIR / "merged_monthly.csv"
 
 # ---------------------------------------------------------------- fetchers
 def fred_api_key() -> str | None:
-    """FRED API key from the FRED_API_KEY environment variable, or from Colab secrets."""
-    key = os.environ.get("FRED_API_KEY")
-    if key:
-        return key
-    try:
-        from google.colab import userdata  # type: ignore
+    """FRED API key from FRED_API_KEY in the environment, Streamlit secrets or Colab secrets.
 
-        return userdata.get("FRED_API_KEY")
-    except Exception:
-        return None
+    Whitespace is stripped: a key pasted with a trailing newline makes FRED answer 400 Bad Request.
+    """
+    key = os.environ.get("FRED_API_KEY")
+    if not key:
+        try:
+            import streamlit as st
+
+            key = st.secrets.get("FRED_API_KEY")
+        except Exception:
+            key = None
+    if not key:
+        try:
+            from google.colab import userdata  # type: ignore
+
+            key = userdata.get("FRED_API_KEY")
+        except Exception:
+            key = None
+    return key.strip() if key else None
 
 
 def fetch_fred(series_id: str, retries: int = 3) -> pd.Series:

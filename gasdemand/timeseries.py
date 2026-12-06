@@ -11,7 +11,7 @@ from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.stattools import adfuller, kpss
 
 SERIES = {
-    "ln_q": "Gasoline consumption (real PCE index)",
+    "ln_q": "Gasoline consumption (thousand barrels/day)",
     "ln_p": "Real retail gasoline price ($/gal, latest-month dollars)",
 }
 

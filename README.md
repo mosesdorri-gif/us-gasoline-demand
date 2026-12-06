@@ -4,7 +4,8 @@ Monthly US gasoline demand, 2000 to today, built from public APIs and cleaned wi
 
 | Source | Series |
 |---|---|
-| FRED | retail gasoline price (APU000074714), real PCE on gasoline and other energy goods (DGOERA3M086SBEA), vehicle miles traveled (TRFVOLUSM227NFWA), real disposable income (DSPIC96), CPI-U (CPIAUCSL) |
+| FRED | retail gasoline price (APU000074714), vehicle miles traveled (TRFVOLUSM227NFWA), real disposable income (DSPIC96), CPI-U (CPIAUCSL) |
+| EIA | gasoline consumption: US product supplied of finished motor gasoline, thousand barrels/day (MGFUPUS2). FRED only carries gasoline spending quarterly, so the monthly quantity comes from EIA, FRED's own upstream source |
 | yfinance | WTI crude futures (CL=F), Energy Select Sector SPDR (XLE) |
 | Caldara and Iacoviello | Geopolitical Risk Index (GPR, threats and acts sub-indices) |
 | Hand-coded | war dummies (Afghanistan, Iraq, Libya, ISIS campaign, Russia-Ukraine, Israel-Gaza, Israel-Iran) and a COVID lockdown control |
@@ -79,7 +80,7 @@ python scripts/run_analysis.py      # all models -> reports/results.md and figur
 streamlit run app/streamlit_app.py  # dashboard
 ```
 
-No API keys are needed: FRED is read through its public CSV endpoint, Yahoo through yfinance, and GPR from the
+FRED is read through its official API when `FRED_API_KEY` is set (environment variable, Streamlit secret or Colab secret; free at fred.stlouisfed.org/docs/api/api_key.html) and its public CSV endpoint otherwise. EIA needs no key, Yahoo through yfinance, and GPR from the
 authors' published spreadsheet. If every source is unreachable the code falls back to clearly labelled synthetic
 data so it can still be tested (`GASDEMAND_OFFLINE=1` forces this); never report numbers from that mode.
 

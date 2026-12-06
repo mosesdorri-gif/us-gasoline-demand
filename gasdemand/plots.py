@@ -22,7 +22,7 @@ plt.rcParams.update({
 })
 
 LABELS = {
-    "gas_consumption": "Gasoline consumption (real PCE index)", "real_gas_price": "Real gasoline price ($/gal)",
+    "gas_consumption": "Gasoline consumption (thousand barrels/day)", "real_gas_price": "Real gasoline price ($/gal)",
     "income": "Real disposable income ($bn)", "cpi": "CPI-U", "real_wti": "Real WTI crude ($/bbl)",
     "xle": "XLE energy ETF ($)", "gpr": "Geopolitical Risk Index", "vmt": "Vehicle miles traveled",
 }

@@ -121,7 +121,7 @@ with tab_q:
 
 # ------------------------------------------------------------------ history
 with tab_hist:
-    choices = {"Consumption (real PCE index)": "gas_consumption", "Real gasoline price ($/gal)": "real_gas_price",
+    choices = {"Gasoline consumption (thousand barrels/day)": "gas_consumption", "Real gasoline price ($/gal)": "real_gas_price",
                "Real WTI ($/bbl)": "real_wti", "XLE ($)": "xle", "Geopolitical Risk Index": "gpr",
                "Real disposable income ($bn)": "income", "CPI inflation, y/y (%)": "inflation_yoy"}
     pick = st.multiselect("Series (each gets its own panel)", list(choices), default=list(choices)[:2] + ["Geopolitical Risk Index"])

@@ -2,10 +2,11 @@
 
 Sources
 -------
-FRED (no API key needed, uses the public fredgraph CSV endpoint):
+EIA:
+    MGFUPUS2          US product supplied of finished motor gasoline (thousand barrels/day): consumption
+FRED (official API with FRED_API_KEY; public CSV endpoint otherwise):
     APU000074714      Average price, gasoline, unleaded regular, US city average ($/gal)
-    DGOERA3M086SBEA   Real PCE: gasoline and other energy goods (quantity index, 2017=100)
-    TRFVOLUSM227NFWA  Vehicle miles traveled (millions of miles, NSA), secondary demand proxy
+    TRFVOLUSM227NFWA  Vehicle miles traveled (millions of miles, NSA), secondary demand measure
     DSPIC96           Real disposable personal income (billions of chained 2017 $)
     CPIAUCSL          CPI-U, all items (1982-84=100)
 yfinance:
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import warnings
 from pathlib import Path
 
@@ -27,7 +29,6 @@ import pandas as pd
 
 FRED_SERIES = {
     "gas_price": "APU000074714",
-    "gas_consumption": "DGOERA3M086SBEA",
     "vmt": "TRFVOLUSM227NFWA",
     "income": "DSPIC96",
     "cpi": "CPIAUCSL",
@@ -35,11 +36,14 @@ FRED_SERIES = {
 # Tried in order if the main ID is unavailable (FRED occasionally renames or retires series).
 FRED_FALLBACKS = {
     "gas_price": ["GASREGCOVM", "GASREGM"],
-    "gas_consumption": ["DNRGRA3M086SBEA"],  # real PCE, all energy goods and services (broader)
     "income": ["W875RX1"],
 }
 OPTIONAL = {"vmt"}
 YF_TICKERS = {"wti": "CL=F", "xle": "XLE"}
+# FRED has no monthly gasoline quantity series (its PCE gasoline data is quarterly), so consumption comes from
+# EIA's own monthly series: US product supplied of finished motor gasoline, thousand barrels per day. The
+# spreadsheet download needs no key. If it fails, vehicle miles traveled (FRED) stands in as a driving proxy.
+EIA_GASOLINE_XLS = "https://www.eia.gov/dnav/pet/hist_xls/MGFUPUS2m.xls"
 GPR_URL = "https://www.matteoiacoviello.com/gpr_files/data_gpr_export.xls"
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}"
 FRED_API = "https://api.stlouisfed.org/fred/series/observations"
@@ -119,6 +123,22 @@ def fetch_fred(series_id: str, retries: int = 3) -> pd.Series:
                 break  # series does not exist; no point retrying
             time.sleep(2 * (attempt + 1))
     raise last
+
+
+def fetch_eia_gasoline() -> pd.Series:
+    import requests
+
+    r = requests.get(EIA_GASOLINE_XLS, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+    r.raise_for_status()
+    raw = pd.read_excel(io.BytesIO(r.content), sheet_name="Data 1", skiprows=2)
+    s = pd.to_numeric(raw.iloc[:, 1], errors="coerce")
+    s.index = pd.to_datetime(raw.iloc[:, 0]).dt.to_period("M")
+    return s.dropna()
+
+
+def redact(text: str) -> str:
+    """Never let an API key reach a log file."""
+    return re.sub(r"(api_key=)[^&\s)]+", r"\1REDACTED", str(text))
 
 
 def fetch_yf_monthly(ticker: str, start: str = "1998-01-01") -> pd.Series:
@@ -221,7 +241,7 @@ def fetch_fred_with_fallback(key: str, log: list[str]) -> pd.Series | None:
             log.append(f"{key}: FRED {sid}, {len(s)} obs")
             return s
         except Exception as exc:
-            log.append(f"{key}: FRED {sid} failed ({exc})")
+            log.append(f"{key}: FRED {sid} failed ({redact(exc)})")
     if key in OPTIONAL:
         return None
     raise RuntimeError(f"No FRED series available for {key}: " + "; ".join(log))
@@ -238,7 +258,16 @@ def build_live(start: str = DEFAULT_START) -> pd.DataFrame:
             if s is not None:
                 fred[k] = s
         except Exception as exc:
-            errors.append(str(exc)[:300])
+            errors.append(redact(exc)[:300])
+    try:
+        fred["gas_consumption"] = fetch_eia_gasoline()
+        log.append(f"gas_consumption: EIA MGFUPUS2 (thousand barrels/day), {len(fred['gas_consumption'])} months")
+    except Exception as exc:
+        if "vmt" in fred:
+            fred["gas_consumption"] = fred["vmt"]
+            log.append(f"gas_consumption: EIA download failed ({redact(exc)[:120]}); using vehicle miles traveled instead")
+        else:
+            errors.append(f"EIA gasoline: {redact(exc)}"[:300])
     yf = {}
     for k, t in YF_TICKERS.items():
         try:

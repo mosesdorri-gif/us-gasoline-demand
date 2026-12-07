@@ -10,16 +10,21 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 warnings.filterwarnings("ignore")
 
+import streamlit as st  # noqa: E402
+
+st.set_page_config(page_title="US Gasoline Demand", layout="wide")
+# Shown at once on a cold start while the heavy libraries below import.
+_booting = st.empty()
+_booting.info("Starting up: loading the statistics libraries, data and saved models (first visit can take ~30 seconds)...")
+
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import plotly.express as px  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
-import streamlit as st  # noqa: E402
 
 from gasdemand import artifacts as A, data as D, evaluation as E, research as Q, regression as R, segments as S, timeseries as T  # noqa: E402
 from gasdemand.plots import SERIES  # noqa: E402
 
-st.set_page_config(page_title="US Gasoline Demand", layout="wide")
 LAYOUT = dict(template="plotly_white", margin=dict(l=10, r=10, t=40, b=10), colorway=SERIES, hovermode="x unified")
 
 
@@ -137,6 +142,7 @@ def nice(t: pd.DataFrame) -> pd.DataFrame:
 
 
 df_all, synthetic = get_data()
+_booting.empty()
 months = [str(p) for p in df_all.index]
 
 st.title("US gasoline demand")

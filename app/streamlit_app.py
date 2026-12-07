@@ -113,6 +113,29 @@ def ts(idx):
     return idx.to_timestamp()
 
 
+NICE = {
+    "const": "Intercept", "ln_p": "Real gasoline price (log)", "ln_y": "Real disposable income (log)",
+    "ln_q": "Gasoline consumption (log)", "ln_wti": "Real crude price (log)", "ln_xle": "Energy ETF XLE (log)",
+    "ln_gpr": "Geopolitical Risk Index (log)", "sin12": "Season (sine)", "cos12": "Season (cosine)",
+    "covid_shock": "COVID lockdown", "any_war": "Any war", "inflation_yoy": "CPI inflation, y/y",
+    "war_iraq": "Iraq War", "war_afghanistan": "Afghanistan War", "war_russia_ukraine": "Russia-Ukraine War",
+    "war_israel_gaza": "Israel-Gaza War", "war_libya": "Libya", "war_isis": "ISIS campaign",
+    "war_israel_iran": "Israel-Iran War", "lag_high": "Last month high demand",
+    "d_ln_p": "Price change, y/y", "d_ln_q": "Consumption change, y/y", "d_ln_wti": "Crude change, y/y",
+    "d_ln_xle": "XLE change, y/y", "p_gap": "Price vs. 3-year norm", "p_value": "p-value", "p_value_or_crit": "p-value",
+    "roc_auc": "ROC AUC", "f1": "F1", "accuracy": "Accuracy", "R2_restricted": "R² restricted",
+    "R2_unrestricted": "R² unrestricted", "months": "Months", "name": "Regime",
+    "gas_consumption": "Gasoline consumption (k bbl/day)", "real_gas_price": "Real gasoline price ($/gal)",
+    "real_wti": "Real WTI ($/bbl)", "xle": "XLE ($)", "gpr": "Geopolitical Risk Index",
+    "income": "Real disposable income ($bn)",
+}
+
+
+def nice(t: pd.DataFrame) -> pd.DataFrame:
+    """Readable labels for tables (index and columns)."""
+    return t.rename(index=lambda x: NICE.get(x, x) if isinstance(x, str) else x, columns=lambda x: NICE.get(x, x))
+
+
 df_all, synthetic = get_data()
 months = [str(p) for p in df_all.index]
 
@@ -122,29 +145,62 @@ if synthetic:
     st.error("Live sources were unreachable, so this app is showing SYNTHETIC data. Results are not real. "
              "Run `python scripts/build_dataset.py` with internet access to create data/merged_monthly.csv.")
 
-SECTIONS = ["Overview", "Regression", "Classification", "Regimes", "Forecasting", "Report"]
+SECTIONS = ["Home", "Overview", "Regression", "Classification", "Regimes", "Forecasting", "Report"]
+horizon, fc_series, k_choice, dp = 12, "ln_q", 0, 20  # defaults when a control is hidden
 with st.sidebar:
     section = st.radio("Section", SECTIONS)
     st.divider()
     st.header("Controls")
-    start, end = st.select_slider("History window", options=months, value=(months[0], months[-1]))
-    horizon = st.slider("Forecast horizon (months)", 1, 36, 12)
-    fc_series = st.radio("Forecast series", list(T.SERIES), format_func=T.SERIES.get)
-    k_choice = st.slider("Number of regimes (0 = choose by silhouette)", 0, 6, 0)
+    start, end = st.select_slider("History window", options=months, value=(months[0], months[-1]),
+                                  help="Every model refits on this window. The full range uses the saved models.")
+    if section == "Forecasting":
+        horizon = st.slider("Forecast horizon (months)", 1, 36, 12)
+        fc_series = st.radio("Forecast series", list(T.SERIES), format_func=T.SERIES.get)
+    if section == "Regimes":
+        k_choice = st.slider("Number of regimes (0 = choose by silhouette)", 0, 6, 0)
+    if section == "Regression":
+        dp = st.slider("What-if: change in real gasoline price (%)", -50, 100, 20, step=5)
     st.divider()
     _m = get_saved_models()
     if _m and _m.get("meta"):
         st.caption(f"Saved models trained {_m['meta']['trained_at'][:10]} on {_m['meta']['sample_start']} to "
-                   f"{_m['meta']['sample_end']}. Narrowing the window refits on your selection.")
+                   f"{_m['meta']['sample_end']}.")
     else:
         st.caption("No saved models found; fitting live.")
-    st.subheader("What-if")
-    dp = st.slider("Change in real gasoline price (%)", -50, 100, 20, step=5)
 
 df = _window(start, end)
 if len(df) < 60:
     st.warning("Pick at least 60 months so the models have enough data.")
     st.stop()
+
+# ================================================================== HOME
+if section == "Home":
+    rq = get_research(start, end)
+    reg = get_regression(start, end)
+    hac = reg["model_hac"]
+    lo, hi = hac.conf_int().loc["ln_p"]
+    st.header("Did geopolitical shocks change how US drivers respond to gas prices?")
+    st.success(rq["answer"].split(". ")[0] + ".")
+    t = rq["interactions"]["table"]
+    c = st.columns(4)
+    c[0].metric("Price elasticity", f"{reg['summary']['price_elasticity']:.3f}", f"95% CI {lo:.3f} to {hi:.3f}",
+                delta_color="off", delta_arrow="off", help="% change in consumption for a 1% change in the real price (HAC errors)")
+    c[1].metric("Change in high-risk months", f"{t.loc['High GPR (top quartile)', 'difference']:+.3f}",
+                f"p = {t.loc['High GPR (top quartile)', 'p_value']:.2f}", delta_color="off", delta_arrow="off")
+    c[2].metric("Change during oil-relevant wars", f"{t.loc['Oil-relevant war', 'difference']:+.3f}",
+                f"p = {t.loc['Oil-relevant war', 'p_value']:.2f}", delta_color="off", delta_arrow="off")
+    c[3].metric("2SLS elasticity", f"{rq['iv']['compare'].iloc[0, 1]:.3f}",
+                f"first-stage F = {rq['iv']['first_stage']['first_stage_partial_F']:.0f}", delta_color="off", delta_arrow="off")
+    st.markdown(
+        f"In plain terms: a 10% rise in the real pump price changes US gasoline consumption by about "
+        f"**{((1.1) ** reg['summary']['price_elasticity'] - 1) * 100:+.2f}%** in the same month, and that response is "
+        "statistically the same in calm and in high-risk periods. Shocks move the *level* of demand, not drivers' "
+        "sensitivity to price.")
+    st.markdown("**Explore:** *Overview* for the data · *Regression* for the elasticity, diagnostics and a demand "
+                "predictor · *Classification* for high vs. low demand months · *Regimes* for market states · "
+                "*Forecasting* for ARIMA/GARCH forecasts and how well they do out of sample · *Report* for the full "
+                "write-up.")
+    st.caption(f"Sample {df.index.min()} to {df.index.max()} ({len(df)} months). Data refreshes monthly.")
 
 # ================================================================== OVERVIEW
 if section == "Overview":
@@ -155,9 +211,11 @@ if section == "Overview":
     for name in pick:
         c = choices[name]
         fig = go.Figure(go.Scatter(x=ts(df.index), y=df[c], name=name, line=dict(color=SERIES[0], width=2)))
-        for w in [w for w in D.WAR_PERIODS if w in df and df[w].any()]:
+        # shade the oil-relevant wars only; Afghanistan and the ISIS campaign span most of the sample
+        for w in [w for w in ["war_iraq", "war_libya", "war_russia_ukraine", "war_israel_gaza", "war_israel_iran"]
+                  if w in df and df[w].any()]:
             on = df.index[df[w] == 1]
-            fig.add_vrect(x0=ts(on)[0], x1=ts(on)[-1], fillcolor="#f2a600", opacity=0.10, line_width=0,
+            fig.add_vrect(x0=ts(on)[0], x1=ts(on)[-1], fillcolor="#f2a600", opacity=0.07, line_width=0,
                           annotation_text=w.replace("war_", "").replace("_", "-"), annotation_position="top left",
                           annotation_font_size=9)
         fig.update_layout(title=name, height=260, **LAYOUT)
@@ -171,7 +229,7 @@ if section == "Overview":
     sc = px.scatter(df.assign(year=df.index.year), x="ln_p", y="ln_q", color="year", color_continuous_scale="Blues",
                     title="ln price vs. ln consumption")
     c2.plotly_chart(sc.update_layout(height=420, template="plotly_white"), width="stretch")
-    st.dataframe(df[list(choices.values())].describe().T.round(2), width="stretch")
+    st.dataframe(nice(df[list(choices.values())].describe().T.round(2)), width="stretch")
 
 
 # ================================================================== REGRESSION
@@ -195,21 +253,21 @@ if section == "Regression":
                     + f". Inference uses **{dec['inference_se']}** standard errors.")
         c1, c2 = st.columns(2)
         c1.subheader("VIF, all candidates")
-        c1.dataframe(reg["vif_full"].round(2), width="stretch")
+        c1.dataframe(nice(reg["vif_full"].round(2)), width="stretch")
         c2.subheader("Partial F tests")
         pf = reg["partial_f"][["F", "p_value", "R2_restricted", "R2_unrestricted"]].copy()
         pf.index = ["Geopolitical block (GPR + wars)", "Market block (crude, XLE)", "Income"][: len(pf)]
-        c2.dataframe(pf.round(4), width="stretch")
+        c2.dataframe(nice(pf.round(4)), width="stretch")
         st.subheader("Coefficients under each remedy")
-        st.dataframe(reg["comparison"].round(4), width="stretch")
+        st.dataframe(nice(reg["comparison"].round(4)), width="stretch")
         if reg["penalized"] is not None:
             st.subheader("Ridge and Lasso (time-series CV)")
-            st.dataframe(reg["penalized"].round(4), width="stretch")
+            st.dataframe(nice(reg["penalized"].round(4)), width="stretch")
         c1, c2 = st.columns(2)
         c1.subheader("Normality tests")
-        c1.dataframe(reg["diagnostics"].normality.round(4), width="stretch")
+        c1.dataframe(nice(reg["diagnostics"].normality.round(4)), width="stretch")
         c2.subheader("Constant-variance tests")
-        c2.dataframe(reg["diagnostics"].heteroskedasticity.round(4), width="stretch")
+        c2.dataframe(nice(reg["diagnostics"].heteroskedasticity.round(4)), width="stretch")
         h = reg["hessian"]
         st.caption(f"Hessian of the log-likelihood: negative definite = {h['negative_definite']}, "
                    f"condition number = {h['condition_number']:.2e}. Durbin-Watson = {reg['diagnostics'].durbin_watson:.2f}.")
@@ -239,7 +297,7 @@ if section == "Regression":
         for col_, shock in zip(c, t.index):
             r_ = t.loc[shock]
             col_.metric(shock, f"{r_['elasticity_shock']:.3f}", f"{r_['difference']:+.3f} vs. calm (p = {r_['p_value']:.3f})",
-                        delta_color="off")
+                        delta_color="off", delta_arrow="off")
         ro = rq["rolling"]
         fig = go.Figure([
             go.Scatter(x=ts(ro.index), y=ro["elasticity"] + 1.96 * ro["se"], line=dict(width=0), showlegend=False, hoverinfo="skip"),
@@ -256,7 +314,7 @@ if section == "Regression":
         fs = iv["first_stage"]
         st.markdown(f"First-stage partial F = **{fs['first_stage_partial_F']:.1f}** (weak if below 10), partial R² = "
                     f"{fs['first_stage_partial_R2']:.3f}.")
-        st.dataframe(iv["tests"][["stat", "p_value"]].round(4), width="stretch")
+        st.dataframe(nice(iv["tests"][["stat", "p_value"]].round(4)), width="stretch")
         st.caption(rq["iv_note"])
 
 
@@ -316,7 +374,7 @@ if section == "Classification":
     with t_perf:
         st.markdown("A month is **high demand** when de-trended, de-seasonalised consumption is above its median. "
                     f"Models use last month's data only. Test set: {cls['n_test']} months from {cls['test_start']}.")
-        st.dataframe(cls["metrics"].drop(columns="confusion").astype(float).round(3), width="stretch")
+        st.dataframe(nice(cls["metrics"].drop(columns="confusion").astype(float).round(3)), width="stretch")
         st.caption(f"Majority-class baseline accuracy: {cls['baseline_accuracy']:.3f}")
         pr = cls["probs"].copy()
         fig = go.Figure([go.Scatter(x=ts(pr.index), y=pr[c], name=c, line=dict(color=SERIES[i])) for i, c in enumerate(pr)])
@@ -325,7 +383,7 @@ if section == "Classification":
                                  marker=dict(color="#191919", size=5)))
         st.plotly_chart(fig.update_layout(title="Predicted probability of a high-demand month", height=360, **LAYOUT),
                         width="stretch")
-        st.bar_chart(cls["importance"], horizontal=True)
+        st.bar_chart(cls["importance"].rename(index=lambda x: NICE.get(x, x)), horizontal=True)
 
         c1, c2 = st.columns(2)
         for col_, (name, cm) in zip((c1, c2), cls["confusion"].items()):
@@ -333,7 +391,7 @@ if section == "Classification":
             col_.plotly_chart(px.imshow(cmf, text_auto=True, color_continuous_scale="Blues", title=name)
                               .update_layout(height=300, coloraxis_showscale=False, margin=LAYOUT["margin"]), width="stretch")
         st.subheader("Logistic regression coefficients (standardised features)")
-        st.bar_chart(cls["logit_coefs"], horizontal=True)
+        st.bar_chart(cls["logit_coefs"].rename(index=lambda x: NICE.get(x, x)), horizontal=True)
 
     with t_cpred:
         st.markdown("Enter last month's conditions; both models estimate the probability that **this** month is a "
@@ -360,7 +418,7 @@ if section == "Classification":
         m = st.columns(len(cls["models"]))
         for col_, (name, mdl) in zip(m, cls["models"].items()):
             pr_ = float(mdl.predict_proba(row)[0, 1])
-            col_.metric(name, f"{pr_:.0%} high demand", "high" if pr_ >= 0.5 else "low", delta_color="off")
+            col_.metric(name, f"{pr_:.0%} high demand", "high" if pr_ >= 0.5 else "low", delta_color="off", delta_arrow="off")
         st.caption(f"On held-out months the best model's accuracy was {cls['metrics']['accuracy'].max():.2f} vs. a "
                    f"baseline of {cls['baseline_accuracy']:.2f}, so treat these probabilities as weak signals.")
 
@@ -383,7 +441,7 @@ if section == "Regimes":
                     category_orders={"color": list(cmap)},
                     title="Regimes over time (real gasoline price)", labels={"x": "", "y": "$/gal"})
     c2.plotly_chart(f2.update_layout(height=420, template="plotly_white", showlegend=False), width="stretch")
-    st.dataframe(rg["profile"].round(3), width="stretch")
+    st.dataframe(nice(rg["profile"].round(3)), width="stretch")
     st.caption("Silhouette by k: " + ", ".join(f"{k}: {v:.3f}" for k, v in rg["silhouette"].items()))
 
 
@@ -397,7 +455,10 @@ if section == "Forecasting":
         st.markdown(f"**ARIMA{f['order']} x {f['seasonal_order'][:3]}_12** chosen by AIC. Engle ARCH test p = {a['LM_p']:.4f}: "
                     + ("constant variance rejected, so **GARCH(1,1)** sets the forecast bands."
                        if a["reject_constant_variance"] else "constant variance not rejected, so **no GARCH**."))
+        full_hist = st.checkbox("Show full history", value=False)
         hist = np.exp(df[fc_series])
+        if not full_hist:
+            hist = hist[hist.index > hist.index[-1] - 60]  # last 5 years, so the forecast is readable
         fc = f["forecast"]
         fig = go.Figure([
             go.Scatter(x=ts(hist.index), y=hist, name="history", line=dict(color=SERIES[0], width=2)),

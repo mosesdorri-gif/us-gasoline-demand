@@ -1,6 +1,6 @@
 # US gasoline demand: did geopolitical shocks change how drivers respond to prices?
 
-[![Live app](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://us-gasoline-demand-umvmeeywbjxurcbd6qgk4k.streamlit.app/)
+[![Live app](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://us-gasoline-demand-jhblwjodyqbdpvgjccdkrn.streamlit.app/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mosesdorri-gif/us-gasoline-demand/blob/main/notebooks/gasoline_demand_colab.ipynb)
 
 Monthly US gasoline demand, 2000 to today, built from official public sources (no API keys) and cleaned with pandas:
@@ -106,7 +106,7 @@ regression, RMSE and MAE, Diebold-Mariano tests, and interval coverage with and 
 gasdemand/      data.py (download + pandas cleaning), regression.py, numerics.py, research.py,
                 segments.py (classification, regimes), timeseries.py, evaluation.py, plots.py
 scripts/        build_dataset.py, run_analysis.py, build_notebook.py
-app/            streamlit_app.py
+streamlit_app.py  Streamlit app (the only app file)
 models/         *.joblib fitted models + meta.json      (written by run_analysis.py)
 notebooks/      gasoline_demand_colab.ipynb
 data/           merged_monthly.csv, cleaning_log.md   (written by build_dataset.py)
@@ -119,7 +119,7 @@ reports/        results.md, figures/                   (written by run_analysis.
 pip install -r requirements-pipeline.txt   # requirements.txt alone is enough for the app
 python scripts/build_dataset.py     # download, clean, merge -> data/merged_monthly.csv
 python scripts/run_analysis.py      # all models -> reports/results.md and figures
-streamlit run app/streamlit_app.py  # dashboard
+streamlit run streamlit_app.py      # dashboard
 ```
 
 No API keys or accounts are needed: EIA and GPR are spreadsheet downloads, BLS is read through its keyless public
@@ -148,10 +148,10 @@ estimated parameters (`gasdemand.artifacts.rebuild_arima` recreates them exactly
 results object is about 16 MB. Library versions are pinned in `requirements.txt` so the saved models load
 wherever the app runs.
 
-Live app: https://us-gasoline-demand-umvmeeywbjxurcbd6qgk4k.streamlit.app/
+Live app: https://us-gasoline-demand-jhblwjodyqbdpvgjccdkrn.streamlit.app/
 
 To host your own copy on Streamlit Community Cloud: share.streamlit.io > Create app > this repo, branch `main`, main file
-`app/streamlit_app.py`, and under Advanced settings choose Python 3.12. No secrets are needed.
+`streamlit_app.py`, and under Advanced settings choose Python 3.12. No secrets are needed.
 
 ### Automatic refresh
 

@@ -184,7 +184,7 @@ if section == "Regression":
         m = st.columns(5)
         m[0].metric("Price elasticity", f"{s['price_elasticity']:.3f}", help="% change in consumption for a 1% price change")
         m[1].metric("Income elasticity", f"{s['income_elasticity']:.3f}")
-        m[2].metric("R / R²", f"{s['R']:.3f} / {s['R2']:.3f}")
+        m[2].metric("R² (R)", f"{s['R2']:.3f}", help=f"Multiple correlation R = {s['R']:.3f}")
         m[3].metric("Adjusted R²", f"{s['adj_R2']:.3f}")
         m[4].metric("F statistic", f"{s['F']:.0f}", help=f"p = {s['F_p_value']:.1e}")
         hac = reg["model_hac"]
@@ -197,7 +197,9 @@ if section == "Regression":
         c1.subheader("VIF, all candidates")
         c1.dataframe(reg["vif_full"].round(2), width="stretch")
         c2.subheader("Partial F tests")
-        c2.dataframe(reg["partial_f"].round(4), width="stretch")
+        pf = reg["partial_f"][["F", "p_value", "R2_restricted", "R2_unrestricted"]].copy()
+        pf.index = ["Geopolitical block (GPR + wars)", "Market block (crude, XLE)", "Income"][: len(pf)]
+        c2.dataframe(pf.round(4), width="stretch")
         st.subheader("Coefficients under each remedy")
         st.dataframe(reg["comparison"].round(4), width="stretch")
         if reg["penalized"] is not None:
@@ -268,7 +270,7 @@ if section == "Regression":
         c1, c2, c3 = st.columns(3)
         price = c1.slider("Real gasoline price ($/gal)", 1.5, 7.0, float(round(last["real_gas_price"], 2)), 0.05)
         income = c2.slider("Real disposable income ($bn)", float(int(df["income"].min() * 0.9)),
-                           float(int(df["income"].max() * 1.1)), float(round(last["income"])), 50.0)
+                           float(int(df["income"].max() * 1.1)), float(round(last["income"])), 50.0, format="%.0f")
         month = c3.select_slider("Month", options=list(range(1, 13)), value=int(df.index[-1].month),
                                  format_func=lambda m: pd.Timestamp(2000, m, 1).strftime("%B"))
         c1, c2 = st.columns([1, 2])
@@ -370,12 +372,15 @@ if section == "Regimes":
     pcs = rg["pcs"].assign(regime=lab.map(lambda g: f"{g}: {rg['names'][g]}"), month=lab.index.astype(str))
     ev = rg["explained_variance"]
     c1, c2 = st.columns([1, 1.4])
-    f1 = px.scatter(pcs, x="PC1", y="PC2", color="regime", hover_name="month", color_discrete_sequence=SERIES,
+    cmap = {f"{g}: {rg['names'][g]}": SERIES[g % len(SERIES)] for g in sorted(rg["names"])}
+    f1 = px.scatter(pcs, x="PC1", y="PC2", color="regime", hover_name="month", color_discrete_map=cmap,
+                    category_orders={"regime": list(cmap)},
                     title=f"PCA space (PC1 {ev[0]:.0%}, PC2 {ev[1]:.0%}), k = {rg['k']}")
     c1.plotly_chart(f1.update_layout(height=420, template="plotly_white", legend=dict(orientation="h", y=-0.25)),
                     width="stretch")
     p = df.loc[lab.index, "real_gas_price"]
-    f2 = px.scatter(x=ts(p.index), y=p.values, color=pcs["regime"].values, color_discrete_sequence=SERIES,
+    f2 = px.scatter(x=ts(p.index), y=p.values, color=pcs["regime"].values, color_discrete_map=cmap,
+                    category_orders={"color": list(cmap)},
                     title="Regimes over time (real gasoline price)", labels={"x": "", "y": "$/gal"})
     c2.plotly_chart(f2.update_layout(height=420, template="plotly_white", showlegend=False), width="stretch")
     st.dataframe(rg["profile"].round(3), width="stretch")
@@ -396,10 +401,10 @@ if section == "Forecasting":
         fc = f["forecast"]
         fig = go.Figure([
             go.Scatter(x=ts(hist.index), y=hist, name="history", line=dict(color=SERIES[0], width=2)),
-            go.Scatter(x=ts(fc.index), y=fc["upper_95"], line=dict(width=0), showlegend=False, hoverinfo="skip"),
-            go.Scatter(x=ts(fc.index), y=fc["lower_95"], fill="tonexty", fillcolor="rgba(244,114,48,0.18)",
+            go.Scatter(x=ts(fc.index), y=fc["upper_95"], mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip"),
+            go.Scatter(x=ts(fc.index), y=fc["lower_95"], mode="lines", fill="tonexty", fillcolor="rgba(244,114,48,0.18)",
                        line=dict(width=0), name="95% band"),
-            go.Scatter(x=ts(fc.index), y=fc["mean"], name="forecast", line=dict(color=SERIES[1], width=2)),
+            go.Scatter(x=ts(fc.index), y=fc["mean"], mode="lines", name="forecast", line=dict(color=SERIES[1], width=2)),
         ])
         st.plotly_chart(fig.update_layout(title=f["label"], height=440, **LAYOUT), width="stretch")
         st.caption("The forecast is fitted on all data up to the end of the history window, so you can move the window "

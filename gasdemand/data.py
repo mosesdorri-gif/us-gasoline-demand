@@ -8,7 +8,7 @@ EIA (spreadsheet downloads):
 BLS (public API v1, no registration):
     CUSR0000SA0           CPI-U, all items, seasonally adjusted (1982-84=100)
 BEA (NIPA monthly flat file):
-    A067RX                Real disposable personal income (billions of chained dollars)
+    A067RX                Real disposable personal income (file in millions; stored in billions of chained $)
 yfinance:
     CL=F                  WTI crude oil front-month futures ($/bbl), monthly mean of daily closes
     XLE                   Energy Select Sector SPDR ETF, monthly mean of daily closes
@@ -222,7 +222,7 @@ def build_live(start: str = DEFAULT_START) -> pd.DataFrame:
         "gas_price": lambda: fetch_eia(EIA_SERIES["gas_price"]),
         "gas_consumption": lambda: fetch_eia(EIA_SERIES["gas_consumption"]),
         "cpi": lambda: fetch_bls(BLS_CPI),
-        "income": lambda: fetch_bea_monthly(BEA_INCOME),
+        "income": lambda: fetch_bea_monthly(BEA_INCOME) / 1000,  # BEA file is in millions; store billions
     }
     macro = {}
     for k, fn in jobs.items():

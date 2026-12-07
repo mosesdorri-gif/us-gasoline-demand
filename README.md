@@ -1,5 +1,6 @@
 # US gasoline demand: did geopolitical shocks change how drivers respond to prices?
 
+[![Live app](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://us-gasoline-demand-umvmeeywbjxurcbd6qgk4k.streamlit.app/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/mosesdorri-gif/us-gasoline-demand/blob/main/notebooks/gasoline_demand_colab.ipynb)
 
 Monthly US gasoline demand, 2000 to today, built from official public sources (no API keys) and cleaned with pandas:
@@ -147,7 +148,9 @@ estimated parameters (`gasdemand.artifacts.rebuild_arima` recreates them exactly
 results object is about 16 MB. Library versions are pinned in `requirements.txt` so the saved models load
 wherever the app runs.
 
-To host it on Streamlit Community Cloud: share.streamlit.io > Create app > this repo, branch `main`, main file
+Live app: https://us-gasoline-demand-umvmeeywbjxurcbd6qgk4k.streamlit.app/
+
+To host your own copy on Streamlit Community Cloud: share.streamlit.io > Create app > this repo, branch `main`, main file
 `app/streamlit_app.py`, and under Advanced settings choose Python 3.12. No secrets are needed.
 
 ### Automatic refresh

@@ -12,5 +12,5 @@ linearmodels==7.1
 joblib==1.6.0
 matplotlib>=3.8
 plotly==7.2.0
-streamlit==1.68.0
+streamlit==1.56.0  # last release on the Tornado server; 1.57+ (Uvicorn) hangs on Community Cloud
 pyarrow<25  # pyarrow 26 has a known segfault (apache/arrow#50471) that Streamlit Cloud warns about

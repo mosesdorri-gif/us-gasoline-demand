@@ -19,6 +19,11 @@ OIL_WARS = ["war_iraq", "war_libya", "war_russia_ukraine", "war_israel_gaza", "w
 HAC = {"cov_type": "HAC", "cov_kwds": {"maxlags": 12}}
 
 
+def _varying(d: pd.DataFrame, cols) -> list:
+    """Columns that actually vary in this sample (a dummy that is all 0 in a short window makes X rank-deficient)."""
+    return [c for c in cols if c in d and d[c].nunique(dropna=True) > 1]
+
+
 def shock_indicators(df: pd.DataFrame, gpr_quantile: float = 0.75) -> pd.DataFrame:
     out = pd.DataFrame(index=df.index)
     out["high_gpr"] = (df["gpr"] > df["gpr"].quantile(gpr_quantile)).astype(int)
@@ -34,7 +39,11 @@ def interaction_models(df: pd.DataFrame) -> dict:
     results, rows = {}, []
     for name, shock in [("High GPR (top quartile)", "high_gpr"), ("Oil-relevant war", "oil_war"),
                         ("GPR, continuous (z-score)", "gpr_z")]:
-        X = d[CONTROLS + ["ln_p", shock]].copy()
+        if d[shock].nunique() < 2:  # e.g. no war months inside the chosen window
+            rows.append({"shock": name, "elasticity_calm": np.nan, "elasticity_shock": np.nan, "difference": np.nan,
+                         "difference_se": np.nan, "p_value": np.nan, "shock_months": int((d[shock] > 0).sum())})
+            continue
+        X = d[_varying(d, CONTROLS) + ["ln_p", shock]].copy()
         X["ln_p_x_shock"] = lnp_c * d[shock]
         res = sm.OLS(d["ln_q"], sm.add_constant(X)).fit(**HAC)
         results[name] = res
@@ -50,6 +59,7 @@ def interaction_models(df: pd.DataFrame) -> dict:
 
 
 def rolling_elasticity(df: pd.DataFrame, window: int = 60) -> pd.DataFrame:
+    window = min(window, max(24, len(df) // 2))  # short history windows get a shorter rolling window
     rows = []
     for end in range(window, len(df) + 1):
         w = df.iloc[end - window:end]
@@ -57,6 +67,8 @@ def rolling_elasticity(df: pd.DataFrame, window: int = 60) -> pd.DataFrame:
         r = sm.OLS(w["ln_q"], X).fit(**HAC)
         rows.append({"month": w.index[-1], "elasticity": r.params["ln_p"], "se": r.bse["ln_p"],
                      "gpr_avg": w["gpr"].mean()})
+    if not rows:
+        return pd.DataFrame(columns=["elasticity", "se", "gpr_avg", "corr_with_gpr"], index=pd.Index([], name="month"))
     out = pd.DataFrame(rows).set_index("month")
     out["corr_with_gpr"] = np.nan
     out.iloc[-1, -1] = out["elasticity"].corr(out["gpr_avg"])
@@ -69,7 +81,7 @@ def iv_2sls(df: pd.DataFrame, instruments=("ln_wti", "ln_gpr")) -> dict:
 
     d = df.copy()
     d.index = d.index.to_timestamp()
-    exog_cols = CONTROLS + [w for w in ["war_iraq", "war_russia_ukraine", "war_israel_gaza"] if d[w].std() > 0]
+    exog_cols = _varying(d, CONTROLS + ["war_iraq", "war_russia_ukraine", "war_israel_gaza"])
     exog = sm.add_constant(d[exog_cols])
     inst = list(instruments)
     iv = IV2SLS(d["ln_q"], exog, d[["ln_p"]], d[inst]).fit(cov_type="kernel", kernel="bartlett", bandwidth=12)
@@ -125,6 +137,9 @@ def headline(r: dict) -> str:
     parts = []
     for shock in ["High GPR (top quartile)", "Oil-relevant war"]:
         row = t.loc[shock]
+        if pd.isna(row["p_value"]):
+            parts.append(f"{shock.lower()}: no such months in this window, so it cannot be tested")
+            continue
         sig = row["p_value"] < 0.05
         parts.append(f"{shock.lower()}: elasticity {row['elasticity_shock']:.3f} vs. {row['elasticity_calm']:.3f} "
                      f"otherwise (difference p = {row['p_value']:.3f}, "

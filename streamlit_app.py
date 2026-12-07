@@ -51,11 +51,27 @@ def _saved(key, start, end):
     return None
 
 
+def guarded(fn):
+    """If a model can't be fitted on the chosen window, say so and stop this page instead of crashing the app."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:
+            st.warning(f"This model could not be fitted on the selected history window ({type(exc).__name__}: "
+                       f"{str(exc)[:120]}). Try a wider window, or reset it to the full sample.")
+            st.stop()
+    return wrapper
+
+
 @st.cache_data(show_spinner="Fitting regression on your window...")
 def _fit_regression(start, end):
     return R.run_all(_window(start, end))
 
 
+@guarded
 def get_regression(start, end):
     return _saved("regression", start, end) or _fit_regression(start, end)
 
@@ -65,6 +81,7 @@ def _fit_research(start, end):
     return Q.run_all(_window(start, end))
 
 
+@guarded
 def get_research(start, end):
     return _saved("research", start, end) or _fit_research(start, end)
 
@@ -74,6 +91,7 @@ def _fit_classifier(start, end):
     return S.classify(_window(start, end))
 
 
+@guarded
 def get_classifier(start, end):
     return _saved("classifier", start, end) or _fit_classifier(start, end)
 
@@ -83,11 +101,13 @@ def _fit_regimes(start, end, k):
     return S.regimes(_window(start, end), k=k)
 
 
+@guarded
 def get_regimes(start, end, k):
     saved = _saved("regimes", start, end) if k is None else None
     return saved or _fit_regimes(start, end, k)
 
 
+@guarded
 @st.cache_data(show_spinner="Running rolling-origin forecasts (about a minute)...")
 def get_evaluation(col, end, n_origins):
     return E.rolling_origin(_window(None, end), col, n_origins=n_origins)
@@ -98,6 +118,7 @@ def _fit_forecast(col, horizon, end):
     return T.analyse(_window(None, end), col, horizon=horizon)
 
 
+@guarded
 def get_forecast(col, horizon, end):
     saved = _saved(f"forecast_{col}", None, end)
     if saved is not None and len(saved["forecast"]) >= horizon:

@@ -1,0 +1,9 @@
+# Extra packages for downloading data, building reports and the notebook.
+-r requirements.txt
+yfinance==1.8.0
+xlrd==2.0.2
+openpyxl==3.1.5
+tabulate==0.10.0
+requests==2.34.2
+nbconvert
+ipykernel

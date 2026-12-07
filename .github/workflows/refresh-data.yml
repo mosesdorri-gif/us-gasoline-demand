@@ -6,7 +6,7 @@ on:
     - cron: "0 12 20 * *"   # monthly, after the EIA, BLS and BEA releases
   push:
     branches: [main]
-    paths: ["gasdemand/**", "scripts/**", "requirements.txt", ".github/workflows/refresh-data.yml"]
+    paths: ["gasdemand/**", "scripts/**", "requirements.txt", "requirements-pipeline.txt", ".github/workflows/refresh-data.yml"]
 
 permissions:
   contents: write
@@ -21,14 +21,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements-pipeline.txt
       - name: Download, clean and merge
         run: python scripts/build_dataset.py
       - name: Run the analysis
         run: python scripts/run_analysis.py
       - name: Execute the notebook on real data
         run: |
-          pip install nbconvert ipykernel
           python scripts/build_notebook.py
           mkdir -p /tmp/nbrun && cp notebooks/gasoline_demand_colab.ipynb /tmp/nbrun/
           cd /tmp/nbrun && jupyter nbconvert --to notebook --execute gasoline_demand_colab.ipynb \

@@ -116,7 +116,7 @@ reports/        results.md, figures/                   (written by run_analysis.
 ## Run it
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-pipeline.txt   # requirements.txt alone is enough for the app
 python scripts/build_dataset.py     # download, clean, merge -> data/merged_monthly.csv
 python scripts/run_analysis.py      # all models -> reports/results.md and figures
 streamlit run app/streamlit_app.py  # dashboard

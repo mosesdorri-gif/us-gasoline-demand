@@ -156,7 +156,7 @@ Dropped for VIF > 10: ln_wti, ln_xle. Price and income are protected from droppi
 
 ### Hessian of the log-likelihood
 
-Negative definite: True (the OLS solution is a strict maximum). Condition number 1.24e+06. Standard errors from (-H)^-1 match the MLE OLS standard errors to within 1.80e-12.
+Negative definite: True (the OLS solution is a strict maximum). Condition number 1.24e+06. Standard errors from (-H)^-1 match the MLE OLS standard errors to within 3.20e-13.
 
 ### Normality of residuals
 
@@ -238,11 +238,11 @@ Run because VIF flagged multicollinearity. Coefficients are in original units, s
 
 | method                        |   max_abs_diff_vs_statsmodels |   cond_X |    cond_XtX |
 |:------------------------------|------------------------------:|---------:|------------:|
-| Normal equations (X'X)^-1 X'y |                     3.166e-11 |  1111.52 | 1.23548e+06 |
-| QR decomposition              |                     7e-14     |  1111.52 | 1.23548e+06 |
-| SVD (lstsq)                   |                     1e-14     |  1111.52 | 1.23548e+06 |
+| Normal equations (X'X)^-1 X'y |                      4.64e-11 |  1111.52 | 1.23548e+06 |
+| QR decomposition              |                      2e-14    |  1111.52 | 1.23548e+06 |
+| SVD (lstsq)                   |                      1e-14    |  1111.52 | 1.23548e+06 |
 
-**Newton-Raphson** on the log-likelihood (analytic gradient and Hessian), started at zero: converged in 2 iterations, step sizes ['8.6e+00', '3.1e-11'], max difference from OLS 1.1e-14. The first step lands on the OLS solution because the log-likelihood is quadratic in beta; the later steps only confirm convergence.
+**Newton-Raphson** on the log-likelihood (analytic gradient and Hessian), started at zero: converged in 2 iterations, step sizes ['8.6e+00', '5.6e-11'], max difference from OLS 3.6e-14. The first step lands on the OLS solution because the log-likelihood is quadratic in beta; the later steps only confirm convergence.
 
 **BFGS** (quasi-Newton, builds its own Hessian approximation) on the full likelihood in (beta, log sigma): 44 iterations, 'Optimization terminated successfully.', max coefficient difference from OLS 4.3e-09, sigma 0.033490 vs. 0.033490.
 
@@ -325,33 +325,33 @@ PCA loadings:
 | level            |     -3.278 |                   0.016 |        0.13 |                       0.1 |
 | first difference |     -6.819 |                   0     |        0.04 |                       0.1 |
 
-Selected by AIC: ARIMA(0, 1, 2) x (1, 0, 1)_12. Ljung-Box p (12, 24 lags): [0.469, 0.87].
+Selected by AIC: ARIMA(1, 1, 2) x (1, 0, 1)_12. Ljung-Box p (12, 24 lags): [0.535, 0.951].
 
-Engle ARCH LM test (12 lags): LM = 26.54, p = 0.0090 -> **constant variance rejected, GARCH(1,1) added** for the forecast bands.
+Engle ARCH LM test (12 lags): LM = 36.91, p = 0.0002 -> **constant variance rejected, GARCH(1,1) added** for the forecast bands.
 
 |          |   coef |   p_value |
 |:---------|-------:|----------:|
-| omega    | 1.0043 |    0.711  |
-| alpha[1] | 0.3803 |    0.2305 |
-| beta[1]  | 0.4649 |    0.5908 |
-| nu       | 4.4017 |    0.0011 |
+| omega    | 0.6797 |    0.5635 |
+| alpha[1] | 0.367  |    0.1472 |
+| beta[1]  | 0.5463 |    0.2195 |
+| nu       | 5.1488 |    0.0091 |
 
-Backtest on the last 24 months: ARIMA MAPE 2.03% vs. seasonal-naive 1.69%.
+Backtest on the last 24 months: ARIMA MAPE 2.04% vs. seasonal-naive 1.69%.
 
 |         |    mean |   lower_95 |   upper_95 |
 |:--------|--------:|-----------:|-----------:|
-| 2026-10 | 8914.92 |    8555.47 |    9289.48 |
-| 2026-11 | 8754.97 |    8294.83 |    9240.64 |
-| 2026-12 | 8732.44 |    8235.57 |    9259.29 |
-| 2027-01 | 8349.19 |    7840.93 |    8890.39 |
-| 2027-02 | 8594.68 |    8039.83 |    9187.83 |
-| 2027-03 | 8750.18 |    8155.15 |    9388.63 |
-| 2027-04 | 8699.87 |    8080.02 |    9367.26 |
-| 2027-05 | 8903.18 |    8241.47 |    9618.01 |
-| 2027-06 | 9074.98 |    8373.94 |    9834.72 |
-| 2027-07 | 9043.16 |    8319.26 |    9830.05 |
-| 2027-08 | 9111.59 |    8357.74 |    9933.44 |
-| 2027-09 | 8827.57 |    8074.4  |    9651    |
+| 2026-10 | 8953.48 |    8581.5  |    9341.58 |
+| 2026-11 | 8827.84 |    8344.19 |    9339.52 |
+| 2026-12 | 8781.81 |    8251.07 |    9346.69 |
+| 2027-01 | 8406.14 |    7869.6  |    8979.26 |
+| 2027-02 | 8661.31 |    8086.94 |    9276.48 |
+| 2027-03 | 8818.68 |    8215.83 |    9465.75 |
+| 2027-04 | 8751.44 |    8137.56 |    9411.62 |
+| 2027-05 | 8939.7  |    8298.19 |    9630.81 |
+| 2027-06 | 9120.76 |    8452.69 |    9841.63 |
+| 2027-07 | 9065.85 |    8389.23 |    9797.03 |
+| 2027-08 | 9136.61 |    8442.79 |    9887.44 |
+| 2027-09 | 8896.17 |    8209.64 |    9640.11 |
 
 ![forecast](figures/08_forecast_ln_q.png)
 
@@ -362,33 +362,33 @@ Backtest on the last 24 months: ARIMA MAPE 2.03% vs. seasonal-naive 1.69%.
 | level            |     -2.434 |                   0.132 |       0.355 |                     0.096 |
 | first difference |     -6.23  |                   0     |       0.049 |                     0.1   |
 
-Selected by AIC: ARIMA(1, 1, 2) x (1, 0, 1)_12. Ljung-Box p (12, 24 lags): [0.379, 0.47].
+Selected by AIC: ARIMA(1, 1, 2) x (1, 0, 1)_12. Ljung-Box p (12, 24 lags): [0.434, 0.537].
 
-Engle ARCH LM test (12 lags): LM = 36.60, p = 0.0003 -> **constant variance rejected, GARCH(1,1) added** for the forecast bands.
+Engle ARCH LM test (12 lags): LM = 36.65, p = 0.0003 -> **constant variance rejected, GARCH(1,1) added** for the forecast bands.
 
 |          |    coef |   p_value |
 |:---------|--------:|----------:|
-| omega    | 13.8938 |    0.0153 |
-| alpha[1] |  0.3431 |    0.0057 |
-| beta[1]  |  0.1631 |    0.4993 |
-| nu       |  8.3612 |    0.0166 |
+| omega    | 14.0525 |    0.0088 |
+| alpha[1] |  0.3449 |    0.004  |
+| beta[1]  |  0.1552 |    0.4794 |
+| nu       |  8.6096 |    0.0193 |
 
 Backtest on the last 24 months: ARIMA MAPE 7.57% vs. seasonal-naive 13.07%.
 
 |         |   mean |   lower_95 |   upper_95 |
 |:--------|-------:|-----------:|-----------:|
-| 2026-10 |  4.373 |      3.927 |      4.87  |
-| 2026-11 |  4.222 |      3.496 |      5.099 |
-| 2026-12 |  4.066 |      3.197 |      5.171 |
-| 2027-01 |  4.069 |      3.074 |      5.387 |
-| 2027-02 |  4.129 |      3.018 |      5.649 |
-| 2027-03 |  4.334 |      3.08  |      6.1   |
-| 2027-04 |  4.451 |      3.085 |      6.421 |
-| 2027-05 |  4.553 |      3.087 |      6.716 |
-| 2027-06 |  4.544 |      3.02  |      6.838 |
-| 2027-07 |  4.489 |      2.93  |      6.878 |
-| 2027-08 |  4.455 |      2.86  |      6.941 |
-| 2027-09 |  4.439 |      2.806 |      7.021 |
+| 2026-10 |  4.381 |      3.931 |      4.881 |
+| 2026-11 |  4.231 |      3.498 |      5.117 |
+| 2026-12 |  4.073 |      3.2   |      5.184 |
+| 2027-01 |  4.073 |      3.079 |      5.388 |
+| 2027-02 |  4.129 |      3.025 |      5.637 |
+| 2027-03 |  4.33  |      3.089 |      6.069 |
+| 2027-04 |  4.441 |      3.096 |      6.369 |
+| 2027-05 |  4.539 |      3.101 |      6.641 |
+| 2027-06 |  4.527 |      3.039 |      6.744 |
+| 2027-07 |  4.472 |      2.954 |      6.768 |
+| 2027-08 |  4.436 |      2.889 |      6.812 |
+| 2027-09 |  4.418 |      2.84  |      6.872 |
 
 ![forecast](figures/08_forecast_ln_p.png)
 
@@ -402,7 +402,7 @@ Errors in % of the actual level.
 
 | model                |   ('RMSE %', 1) |   ('RMSE %', 3) |   ('RMSE %', 12) |   ('MAE %', 1) |   ('MAE %', 3) |   ('MAE %', 12) |
 |:---------------------|----------------:|----------------:|-----------------:|---------------:|---------------:|----------------:|
-| ARIMA                |           2.261 |           2.292 |            2.097 |          1.771 |          1.718 |           1.618 |
+| ARIMA                |           2.278 |           2.317 |            2.139 |          1.787 |          1.72  |           1.689 |
 | Naive                |           3.329 |           4.552 |            2.083 |          2.725 |          3.581 |           1.685 |
 | Regression (ex-ante) |           2.627 |           2.686 |            2.378 |          1.968 |          2.022 |           1.827 |
 | Seasonal naive       |           3.307 |           2.597 |            2.083 |          2.266 |          1.945 |           1.685 |
@@ -411,15 +411,15 @@ Diebold-Mariano tests:
 
 |                              |   DM stat |   p_value | verdict                   |
 |:-----------------------------|----------:|----------:|:--------------------------|
-| (1, 'Naive')                 |   -3.3452 |    0.0014 | ARIMA better              |
-| (1, 'Seasonal naive')        |   -1.7392 |    0.0873 | no significant difference |
-| (1, 'Regression (ex-ante)')  |   -1.0259 |    0.3092 | no significant difference |
-| (3, 'Naive')                 |   -5.2843 |    0      | ARIMA better              |
-| (3, 'Seasonal naive')        |   -0.6572 |    0.5137 | no significant difference |
-| (3, 'Regression (ex-ante)')  |   -0.7427 |    0.4608 | no significant difference |
-| (12, 'Naive')                |    0.1706 |    0.8652 | no significant difference |
-| (12, 'Seasonal naive')       |    0.1706 |    0.8652 | no significant difference |
-| (12, 'Regression (ex-ante)') |   -0.9255 |    0.3594 | no significant difference |
+| (1, 'Naive')                 |   -3.4119 |    0.0012 | ARIMA better              |
+| (1, 'Seasonal naive')        |   -1.7188 |    0.091  | no significant difference |
+| (1, 'Regression (ex-ante)')  |   -1.0136 |    0.315  | no significant difference |
+| (3, 'Naive')                 |   -5.2437 |    0      | ARIMA better              |
+| (3, 'Seasonal naive')        |   -0.6051 |    0.5476 | no significant difference |
+| (3, 'Regression (ex-ante)')  |   -0.6972 |    0.4885 | no significant difference |
+| (12, 'Naive')                |    0.4022 |    0.6893 | no significant difference |
+| (12, 'Seasonal naive')       |    0.4022 |    0.6893 | no significant difference |
+| (12, 'Regression (ex-ante)') |   -0.8367 |    0.407  | no significant difference |
 
 ### Real gasoline price: ARIMA(0, 1, 1) x (1, 0, 1)_12, 59 origins
 
@@ -427,7 +427,7 @@ Errors in % of the actual level.
 
 | model          |   ('RMSE %', 1) |   ('RMSE %', 3) |   ('RMSE %', 12) |   ('MAE %', 1) |   ('MAE %', 3) |   ('MAE %', 12) |
 |:---------------|----------------:|----------------:|-----------------:|---------------:|---------------:|----------------:|
-| ARIMA          |           5.231 |          10.009 |           17.361 |          3.99  |          7.303 |          13.895 |
+| ARIMA          |           5.225 |           9.994 |           17.387 |          3.988 |          7.283 |          13.918 |
 | Naive          |           6.085 |          12.433 |           15.656 |          4.409 |          9.374 |          12.848 |
 | Seasonal naive |          17.901 |          17.241 |           15.656 |         15.002 |         14.432 |          12.848 |
 
@@ -435,12 +435,12 @@ Diebold-Mariano tests:
 
 |                        |   DM stat |   p_value | verdict                   |
 |:-----------------------|----------:|----------:|:--------------------------|
-| (1, 'Naive')           |   -1.6379 |    0.1069 | no significant difference |
-| (1, 'Seasonal naive')  |   -6.0314 |    0      | ARIMA better              |
-| (3, 'Naive')           |   -2.3838 |    0.0205 | ARIMA better              |
-| (3, 'Seasonal naive')  |   -2.7708 |    0.0076 | ARIMA better              |
-| (12, 'Naive')          |    1.5282 |    0.1332 | no significant difference |
-| (12, 'Seasonal naive') |    1.5282 |    0.1332 | no significant difference |
+| (1, 'Naive')           |   -1.6521 |    0.1039 | no significant difference |
+| (1, 'Seasonal naive')  |   -6.0329 |    0      | ARIMA better              |
+| (3, 'Naive')           |   -2.3796 |    0.0208 | ARIMA better              |
+| (3, 'Seasonal naive')  |   -2.7836 |    0.0073 | ARIMA better              |
+| (12, 'Naive')          |    1.5746 |    0.1221 | no significant difference |
+| (12, 'Seasonal naive') |    1.5746 |    0.1221 | no significant difference |
 
 ### Do GARCH bands earn their place? (1-step 95% intervals, real gasoline price, last 60 months)
 

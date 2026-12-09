@@ -97,14 +97,19 @@ by silhouette; clusters are named from their profiles.
 **Forecasting.** ADF and KPSS tests, seasonal ARIMA chosen by AIC, Ljung-Box, Engle ARCH LM test. GARCH(1,1) is
 fitted **only if** the ARCH test rejects constant variance, and then sets the forecast bands.
 
-**Honest evaluation.** Rolling-origin forecasts at 1, 3 and 12 months against naive, seasonal-naive and an ex-ante
-regression, RMSE and MAE, Diebold-Mariano tests, and interval coverage with and without GARCH.
+**LSTM.** A one-layer LSTM written from scratch in NumPy (forward pass, backpropagation through time, Adam,
+gradient clipping, early stopping), checked against finite-difference gradients. It models the year-over-year log
+change of consumption (monthly change for the price) from the last 24 months plus calendar terms, forecasts 12
+months at once, and averages a 5-seed ensemble. It runs next to ARIMA in the app and in the evaluation below.
+
+**Honest evaluation.** Rolling-origin forecasts at 1, 3 and 12 months: ARIMA against the LSTM, naive, seasonal-naive
+and an ex-ante regression, RMSE and MAE, Diebold-Mariano tests, and interval coverage with and without GARCH.
 
 ## Layout
 
 ```
 gasdemand/      data.py (download + pandas cleaning), regression.py, numerics.py, research.py,
-                segments.py (classification, regimes), timeseries.py, evaluation.py, plots.py
+                segments.py (classification, regimes), timeseries.py, lstm.py, evaluation.py, plots.py
 scripts/        build_dataset.py, run_analysis.py, build_notebook.py
 streamlit_app.py  Streamlit app (the only app file)
 models/         *.joblib fitted models + meta.json      (written by run_analysis.py)

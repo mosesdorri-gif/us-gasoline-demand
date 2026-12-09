@@ -21,6 +21,8 @@ FILES = {
     "regimes": "regimes.joblib",            # PCA + K-means regimes
     "forecast_ln_q": "forecast_ln_q.joblib",  # ARIMA (+ GARCH if the ARCH test rejected), consumption
     "forecast_ln_p": "forecast_ln_p.joblib",  # same for the real gasoline price
+    "lstm_ln_q": "lstm_ln_q.joblib",          # NumPy LSTM ensemble (weights + scaling), consumption
+    "lstm_ln_p": "lstm_ln_p.joblib",          # same for the real gasoline price
 }
 
 

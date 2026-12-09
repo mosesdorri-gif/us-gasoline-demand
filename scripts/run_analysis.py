@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from gasdemand import artifacts as A, data as D, evaluation as E, numerics as N, research as Q, plots as P, regression as R, segments as S, timeseries as T  # noqa: E402
+from gasdemand import artifacts as A, data as D, evaluation as E, lstm as LS, numerics as N, research as Q, plots as P, regression as R, segments as S, timeseries as T  # noqa: E402
 
 OUT = ROOT / "reports"
 FIG = OUT / "figures"
@@ -204,6 +204,22 @@ for i, col in enumerate(["ln_q", "ln_p"]):
               f"{bt['seasonal_naive_mape']:.2f}%.", "", md(ts["forecast"].head(12), 3), "",
               f"![forecast](figures/08_forecast_{col}.png)", ""]
 
+# ---------------- LSTM (NumPy, from scratch) next to ARIMA
+lines += ["## 5b. LSTM forecasts", "", LS.__doc__.strip().replace("\n\n", "\n\n"), "",
+          f"Gradient check (analytic vs. finite-difference gradients, max relative error): {LS.gradient_check():.1e}.", ""]
+LSTM = {}
+for col in ["ln_q", "ln_p"]:
+    lt = LS.analyse(df, col, horizon=36)
+    LSTM[col] = lt
+    P.lstm_plot(lt, TS[col], df, history_start="2015-01").savefig(FIG / f"13_lstm_{col}.png")
+    stops = [len(h) for h in lt["history"]]
+    comp = pd.DataFrame({"ARIMA": TS[col]["forecast"]["mean"], "LSTM": lt["forecast"]["mean"],
+                         "LSTM lower 95": lt["forecast"]["lower_95"], "LSTM upper 95": lt["forecast"]["upper_95"]}).head(12)
+    lines += [f"### {TS[col]['label']}", "",
+              f"{len(stops)}-seed ensemble, difference lag {lt['model'].diff_lag}, lookback {lt['model'].lookback} months, "
+              f"early stopping after {min(stops)}-{max(stops)} epochs. Bands come from the ensemble's own past h-step errors, "
+              "so they are approximate.", "", md(comp, 2), "", f"![lstm](figures/13_lstm_{col}.png)", ""]
+
 # ---------------- honest out-of-sample evaluation
 lines += ["## 6. Out-of-sample evaluation (rolling origin)", "", E.__doc__.strip().replace("\n", " "), ""]
 for col, label in [("ln_q", "Consumption"), ("ln_p", "Real gasoline price")]:
@@ -221,7 +237,8 @@ lines += ["### Do GARCH bands earn their place? (1-step 95% intervals, real gaso
 # ---------------- save fitted models for the app (full sample)
 if not synthetic:
     A.save_all({"regression": reg, "research": rq, "classifier": cls, "regimes": reg_k,
-                "forecast_ln_q": TS["ln_q"], "forecast_ln_p": TS["ln_p"]},
+                "forecast_ln_q": TS["ln_q"], "forecast_ln_p": TS["ln_p"],
+                "lstm_ln_q": LSTM["ln_q"], "lstm_ln_p": LSTM["ln_p"]},
                (str(df.index.min()), str(df.index.max())), len(df))
     print("saved models to", A.MODEL_DIR)
 
@@ -244,11 +261,12 @@ def ev_line(col, label):
     dm = e["dm"]
     parts = []
     for h in (1, 3):
-        for bench in ("Naive", "Seasonal naive"):
+        for bench in ("LSTM", "Naive", "Seasonal naive"):
             row = dm.loc[(h, bench)]
             parts.append(f"h={h} vs. {bench.lower()}: p = {row['p_value']:.3f}")
     return (f"| {label} | {r.loc['ARIMA', 1]:.2f} / {r.loc['ARIMA', 3]:.2f} / {r.loc['ARIMA', 12]:.2f} | "
             f"{a.loc['ARIMA', 1]:.2f} / {a.loc['ARIMA', 3]:.2f} / {a.loc['ARIMA', 12]:.2f} | "
+            f"{r.loc['LSTM', 1]:.2f} / {r.loc['LSTM', 3]:.2f} / {r.loc['LSTM', 12]:.2f} | "
             f"{r.loc['Naive', 1]:.2f} / {r.loc['Naive', 3]:.2f} / {r.loc['Naive', 12]:.2f} | "
             f"{r.loc['Seasonal naive', 1]:.2f} / {r.loc['Seasonal naive', 3]:.2f} / {r.loc['Seasonal naive', 12]:.2f} | "
             + "; ".join(parts) + " |")
@@ -291,8 +309,8 @@ key = [
     "",
     "Rolling-origin forecasts (errors in % of the actual level, horizons 1 / 3 / 12 months):",
     "",
-    "| Series | ARIMA RMSE | ARIMA MAE | Naive RMSE | Seasonal-naive RMSE | Diebold-Mariano (ARIMA vs. benchmark) |",
-    "|---|---|---|---|---|---|",
+    "| Series | ARIMA RMSE | ARIMA MAE | LSTM RMSE | Naive RMSE | Seasonal-naive RMSE | Diebold-Mariano (ARIMA vs. benchmark) |",
+    "|---|---|---|---|---|---|---|",
     ev_line("ln_q", "Consumption"),
     ev_line("ln_p", "Real price"),
 ]

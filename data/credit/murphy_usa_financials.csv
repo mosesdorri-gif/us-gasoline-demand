@@ -1,0 +1,49 @@
+fiscal_year,metric,value,unit,source
+2023,total_revenue,21529.4,USD m,Q4 2024 earnings release (SEC 8-K Ex. 99.1) - also in Q4 2023 release
+2024,total_revenue,20244.3,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,total_revenue,19384.0,USD m,Q4 2025 earnings release
+2023,fuel_revenue,17104.4,USD m,Q4 2024 earnings release (petroleum product sales)
+2024,fuel_revenue,15891.8,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,fuel_revenue,14862.8,USD m,Q4 2025 earnings release
+2023,net_income,556.8,USD m,Q4 2024 earnings release - also in Q4 2023 release
+2024,net_income,502.5,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,net_income,470.6,USD m,Q4 2025 earnings release
+2023,income_tax_expense,177.6,USD m,Q4 2024 earnings release - also in Q4 2023 release
+2024,income_tax_expense,149.1,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,income_tax_expense,138.6,USD m,Q4 2025 earnings release
+2023,interest_expense,98.5,USD m,Q4 2024 earnings release (gross interest expense) - also in Q4 2023 release
+2024,interest_expense,97.1,USD m,Q4 2025 earnings release (gross interest expense) - also in Q4 2024 release
+2025,interest_expense,110.9,USD m,Q4 2025 earnings release (gross interest expense)
+2023,depreciation_amortization,228.7,USD m,Q4 2024 earnings release - also in Q4 2023 release
+2024,depreciation_amortization,248.0,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,depreciation_amortization,276.8,USD m,Q4 2025 earnings release
+2023,ebitda,1054.7,USD m,Q4 2024 earnings release (company EBITDA reconciliation) - also in Q4 2023 release
+2024,ebitda,990.3,USD m,Q4 2025 earnings release (company EBITDA reconciliation) - also in Q4 2024 release
+2025,ebitda,996.7,USD m,Q4 2025 earnings release (company EBITDA reconciliation)
+2023,adjusted_ebitda,1058.5,USD m,Q4 2024 earnings release - also in Q4 2023 release
+2024,adjusted_ebitda,1006.8,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,adjusted_ebitda,1019.4,USD m,Q4 2025 earnings release
+2023,cfo,784.0,USD m,Q4 2024 earnings release (net cash provided by operating activities) - also in Q4 2023 release
+2024,cfo,847.6,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,cfo,813.9,USD m,Q4 2025 earnings release
+2023,debt_current,15.0,USD m,Q4 2024 earnings release balance sheet (current maturities of long-term debt) - also in Q4 2023 release
+2024,debt_current,15.7,USD m,Q4 2025 earnings release balance sheet - also in Q4 2024 release
+2025,debt_current,19.0,USD m,Q4 2025 earnings release balance sheet
+2023,debt_noncurrent,1784.7,USD m,Q4 2024 earnings release balance sheet (long-term debt incl. finance lease obligations) - also in Q4 2023 release
+2024,debt_noncurrent,1832.7,USD m,Q4 2025 earnings release balance sheet - also in Q4 2024 release
+2025,debt_noncurrent,2163.6,USD m,Q4 2025 earnings release balance sheet
+2023,operating_lease_liab_noncurrent,450.3,USD m,Q4 2023 earnings release balance sheet (current portion not shown separately)
+2024,operating_lease_liab_noncurrent,496.3,USD m,Q4 2025 earnings release balance sheet (current portion not shown separately)
+2025,operating_lease_liab_noncurrent,534.6,USD m,Q4 2025 earnings release balance sheet (current portion not shown separately)
+2023,cash,117.8,USD m,Q4 2024 earnings release balance sheet - also in Q4 2023 release
+2024,cash,47.0,USD m,Q4 2025 earnings release balance sheet - also in Q4 2024 release
+2025,cash,28.9,USD m,Q4 2025 earnings release balance sheet
+2023,retail_gallons,4803.7,million gallons,Q4 2024 earnings release (retail fuel volume - chain) - also in Q4 2023 release
+2024,retail_gallons,4820.8,million gallons,Q4 2025 earnings release - also in Q4 2024 release
+2025,retail_gallons,4849.0,million gallons,Q4 2025 earnings release
+2023,fuel_contribution_cpg,31.4,cents per gallon,Q4 2024 earnings release (total fuel contribution incl. retail; PS&W and RINs)
+2024,fuel_contribution_cpg,30.5,cents per gallon,Q4 2025 earnings release - also in Q4 2024 release
+2025,fuel_contribution_cpg,30.7,cents per gallon,Q4 2025 earnings release
+2023,merchandise_contribution,803.4,USD m,Q4 2024 earnings release
+2024,merchandise_contribution,833.7,USD m,Q4 2025 earnings release - also in Q4 2024 release
+2025,merchandise_contribution,869.0,USD m,Q4 2025 earnings release

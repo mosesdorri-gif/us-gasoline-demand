@@ -100,6 +100,42 @@ fitted **only if** the ARCH test rejects constant variance, and then sets the fo
 **Honest evaluation.** Rolling-origin forecasts at 1, 3 and 12 months against naive, seasonal-naive and an ex-ante
 regression, RMSE and MAE, Diebold-Mariano tests, and interval coverage with and without GARCH.
 
+## Credit extension: stress test of a rated fuel retailer
+
+The demand results feed a simple credit stress test of **Murphy USA** (NYSE: MUSA, rated **BB+/Stable** by S&P).
+It operates 1,800 fuel and convenience stores and sold 4.8 billion gallons in 2025. The test asks one question:
+how much rating headroom does the company have under S&P's corporate methodology if gasoline prices spike?
+
+- **Inputs from this project.** The price elasticity (-0.016, and -0.067 at the low end of its bootstrap interval)
+  and the ARIMA-GARCH price and consumption forecasts. Base uses the mean path, stress the upper 95% band, and
+  severe the band's peak over 24 months.
+- **Company data.** FY2023-FY2025 revenue, EBITDA, debt, interest and operating cash flow, copied from Murphy USA's
+  SEC earnings releases with each source noted ([data/credit/](data/credit/), [SOURCES.md](data/credit/SOURCES.md)).
+- **Margin assumption.** Each scenario replays a fuel margin the company actually earned: 30.7 cents per gallon
+  (2025), 26.3 (2021) and 16.1 (2019).
+- **Ratios.** Debt/EBITDA, FFO/debt and EBITDA interest coverage, mapped onto S&P's published financial risk bands
+  and anchor matrix.
+
+| | FY2025 actual | Base | Stress | Severe |
+|---|---|---|---|---|
+| EBITDA (USD m) | 997 | 1,005 | 784 | 264 |
+| Debt/EBITDA | 2.19x | 2.17x | 2.78x | 8.27x |
+| FFO/debt | 34.2% | 34.5% | 26.7% | 7.0% |
+| EBITDA/interest | 9.0x | 9.1x | 7.1x | 2.4x |
+| Indicated S&P financial risk | intermediate | intermediate | significant | highly leveraged |
+
+**Result.** Because demand is so inelastic, a 75% real price spike cuts volume by under 4%. Credit risk sits almost
+entirely in the fuel margin. BB+ holds in the base case, but headroom is thin. FFO/debt falls below S&P's 30% band
+edge if the margin drops by just 2.6 cents per gallon (about 9%). The stress case implies about a one-notch weaker
+anchor.
+
+Files: [credit memo](reports/credit_memo.md) ([PDF](reports/credit_memo.pdf)),
+[notebooks/02_credit_stress_test.ipynb](notebooks/02_credit_stress_test.ipynb), `gasdemand/credit.py`,
+`tests/test_credit.py`. Rebuild with `python scripts/build_credit_notebook.py`, then
+`jupyter nbconvert --to notebook --execute notebooks/02_credit_stress_test.ipynb --inplace`, then
+`python scripts/build_credit_memo_pdf.py`. The notebook and memo are a snapshot of the models trained on data
+through September 2026; the monthly refresh does not rerun them.
+
 ## Layout
 
 ```

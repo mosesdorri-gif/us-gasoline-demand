@@ -37,7 +37,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898732+github-actions[bot]@users.noreply.github.com"
-          git add data/merged_monthly.csv data/cleaning_log.md reports/ models/ notebooks/ tableau/ README.md
+          git add data/merged_monthly.csv data/cleaning_log.md reports/ models/ notebooks/ README.md
           git diff --cached --quiet || git commit -m "Refresh data and results"
           git pull --rebase origin main
           git push

@@ -105,22 +105,17 @@ months at once, and averages a 5-seed ensemble. It runs next to ARIMA in the app
 **Honest evaluation.** Rolling-origin forecasts at 1, 3 and 12 months: ARIMA against the LSTM, naive, seasonal-naive
 and an ex-ante regression, RMSE and MAE, Diebold-Mariano tests, and interval coverage with and without GARCH.
 
-**Tableau dashboard.** Every refresh writes tidy CSV extracts to [`tableau/`](tableau/), with a step-by-step
-build guide for a three-page Tableau Public dashboard (overview, elasticity and regimes, ARIMA vs. LSTM).
-
 ## Layout
 
 ```
 gasdemand/      data.py (download + pandas cleaning), regression.py, numerics.py, research.py,
-                segments.py (classification, regimes), timeseries.py, lstm.py, evaluation.py, plots.py,
-                tableau.py (CSV extracts)
+                segments.py (classification, regimes), timeseries.py, lstm.py, evaluation.py, plots.py
 scripts/        build_dataset.py, run_analysis.py, build_notebook.py
 streamlit_app.py  Streamlit app (the only app file)
 models/         *.joblib fitted models + meta.json      (written by run_analysis.py)
 notebooks/      gasoline_demand_colab.ipynb
 data/           merged_monthly.csv, cleaning_log.md   (written by build_dataset.py)
 reports/        results.md, figures/                   (written by run_analysis.py)
-tableau/        CSV extracts + build guide              (written by run_analysis.py)
 ```
 
 ## Run it

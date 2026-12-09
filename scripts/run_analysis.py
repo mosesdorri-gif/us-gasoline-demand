@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from gasdemand import artifacts as A, data as D, evaluation as E, lstm as LS, numerics as N, tableau as TB, research as Q, plots as P, regression as R, segments as S, timeseries as T  # noqa: E402
+from gasdemand import artifacts as A, data as D, evaluation as E, lstm as LS, numerics as N, research as Q, plots as P, regression as R, segments as S, timeseries as T  # noqa: E402
 
 OUT = ROOT / "reports"
 FIG = OUT / "figures"
@@ -233,10 +233,6 @@ lines += ["### Do GARCH bands earn their place? (1-step 95% intervals, real gaso
           md(ic), "", "Good intervals cover close to 95% of outcomes; narrower is better only once coverage is right.", ""]
 
 (OUT / "results.md").write_text("\n".join(lines))
-
-# ---------------- Tableau extracts (tableau/*.csv)
-for path in TB.export(df, rq, reg_k, cls, TS, LSTM, EV):
-    print("wrote", path)
 
 # ---------------- save fitted models for the app (full sample)
 if not synthetic:

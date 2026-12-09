@@ -10,7 +10,7 @@ import nbformat as nbf
 ROOT = Path(__file__).resolve().parent.parent
 LSTM_DOC = (ROOT / "gasdemand" / "lstm.py").read_text().split('"""')[1].strip()
 MODULES = ["__init__", "data", "regression", "numerics", "research", "segments", "timeseries", "lstm", "evaluation",
-           "plots", "tableau"]
+           "plots"]
 
 md = nbf.v4.new_markdown_cell
 code = nbf.v4.new_code_cell
@@ -31,9 +31,9 @@ for m in MODULES:
 cells[3:3] = [code("import os\nos.makedirs('gasdemand', exist_ok=True)\nos.makedirs('data', exist_ok=True)")]
 
 cells += [
-    code("import os, warnings\nwarnings.filterwarnings('ignore')\nimport numpy as np, pandas as pd\n"
+    code("import warnings\nwarnings.filterwarnings('ignore')\nimport numpy as np, pandas as pd\n"
          "import matplotlib.pyplot as plt\nfrom IPython.display import display, Markdown\n"
-         "from gasdemand import data as D, regression as R, numerics as N, research as Q, segments as S, timeseries as T, evaluation as E, plots as P, lstm as LS, tableau as TB\n"
+         "from gasdemand import data as D, regression as R, numerics as N, research as Q, segments as S, timeseries as T, evaluation as E, plots as P, lstm as LS\n"
          "pd.set_option('display.width', 160)"),
     md("## 1. Data: download, clean with pandas, merge\n\n"
        "Each series goes through `clean_series`: numeric coercion, duplicate months dropped, a complete monthly "
@@ -112,9 +112,7 @@ cells += [
        "the naive benchmarks. Takes a few minutes."),
     code("EV = {}\nfor col in ['ln_q', 'ln_p']:\n    ev = EV[col] = E.rolling_origin(df, col)\n    print(f'\\n=== {col}: ARIMA{ev[\"order\"]} ===')\n"
          "    display(ev['scores']); display(ev['dm'].round(4))\nprint('GARCH vs constant-variance 1-step 95% intervals:')\nE.interval_check(df, 'ln_p')"),
-    md("## 9. Tableau extracts\n\nTidy CSVs for the Tableau dashboard (build guide: `tableau/README.md` in the repo)."),
-    code("os.makedirs('tableau', exist_ok=True)\npaths = TB.export(df, rq, rg, cls, TS, LSTM, EV, out_dir=__import__('pathlib').Path('tableau'))\nfor p in paths:\n    print(p, pd.read_csv(p).shape)"),
-    md("## 10. Save the merged data\n\n`data/merged_monthly.csv` is what the Streamlit app reads. Download it and commit it to the repo "
+    md("## 9. Save the merged data\n\n`data/merged_monthly.csv` is what the Streamlit app reads. Download it and commit it to the repo "
        "if you want the app to start without re-downloading."),
     code("try:\n    from google.colab import files\n    files.download('data/merged_monthly.csv')\nexcept ImportError:\n    print('Not on Colab; file is at data/merged_monthly.csv')"),
 ]

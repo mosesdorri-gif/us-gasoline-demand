@@ -8,7 +8,9 @@ from pathlib import Path
 import nbformat as nbf
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULES = ["__init__", "data", "regression", "numerics", "research", "segments", "timeseries", "evaluation", "plots"]
+LSTM_DOC = (ROOT / "gasdemand" / "lstm.py").read_text().split('"""')[1].strip()
+MODULES = ["__init__", "data", "regression", "numerics", "research", "segments", "timeseries", "lstm", "evaluation",
+           "plots"]
 
 md = nbf.v4.new_markdown_cell
 code = nbf.v4.new_code_cell
@@ -31,7 +33,7 @@ cells[3:3] = [code("import os\nos.makedirs('gasdemand', exist_ok=True)\nos.maked
 cells += [
     code("import warnings\nwarnings.filterwarnings('ignore')\nimport numpy as np, pandas as pd\n"
          "import matplotlib.pyplot as plt\nfrom IPython.display import display, Markdown\n"
-         "from gasdemand import data as D, regression as R, numerics as N, research as Q, segments as S, timeseries as T, evaluation as E, plots as P\n"
+         "from gasdemand import data as D, regression as R, numerics as N, research as Q, segments as S, timeseries as T, evaluation as E, plots as P, lstm as LS\n"
          "pd.set_option('display.width', 160)"),
     md("## 1. Data: download, clean with pandas, merge\n\n"
        "Each series goes through `clean_series`: numeric coercion, duplicate months dropped, a complete monthly "
@@ -98,10 +100,17 @@ cells += [
          "    if ts['garch'] is not None:\n        print(ts['garch'].summary())\n"
          "    bt = T.backtest(df, col)\n    print(f\"Backtest MAPE: ARIMA {bt['arima_mape']:.2f}% vs seasonal naive {bt['seasonal_naive_mape']:.2f}%\")\n"
          "    P.forecast_plot(ts, df, history_start='2015-01'); plt.show()\n    display(ts['forecast'].head(12).round(3))"),
+    md("## 7b. LSTM (NumPy, from scratch)\n\n" + LSTM_DOC),
+    code("print('Gradient check, max relative error:', LS.gradient_check())\nLSTM, TS = {}, {}\n"
+         "for col in ['ln_q', 'ln_p']:\n    TS[col] = T.analyse(df, col, horizon=24)\n    LSTM[col] = LS.analyse(df, col, horizon=24)\n"
+         "    h = LSTM[col]['history'][0]\n    fig, ax = plt.subplots(1, 2, figsize=(13, 3.5))\n"
+         "    ax[0].plot(h['train_mse'], label='train'); ax[0].plot(h['val_mse'], label='validation'); ax[0].legend(); ax[0].set_title(f'{col}: training curve, seed 0')\n"
+         "    P.lstm_plot(LSTM[col], TS[col], df, history_start='2018-01', ax=ax[1]); plt.show()\n"
+         "    display(pd.DataFrame({'ARIMA': TS[col]['forecast']['mean'], 'LSTM': LSTM[col]['forecast']['mean']}).head(12).round(3))"),
     md("## 8. Out-of-sample evaluation\n\nRolling forecast origins: each model sees only the past, forecasts 1, 3 and 12 "
-       "months ahead, and is scored against what happened, with Diebold-Mariano tests against naive benchmarks. "
-       "Takes a few minutes."),
-    code("for col in ['ln_q', 'ln_p']:\n    ev = E.rolling_origin(df, col)\n    print(f'\\n=== {col}: ARIMA{ev[\"order\"]} ===')\n"
+       "months ahead, and is scored against what happened, with Diebold-Mariano tests of ARIMA against the LSTM and "
+       "the naive benchmarks. Takes a few minutes."),
+    code("EV = {}\nfor col in ['ln_q', 'ln_p']:\n    ev = EV[col] = E.rolling_origin(df, col)\n    print(f'\\n=== {col}: ARIMA{ev[\"order\"]} ===')\n"
          "    display(ev['scores']); display(ev['dm'].round(4))\nprint('GARCH vs constant-variance 1-step 95% intervals:')\nE.interval_check(df, 'ln_p')"),
     md("## 9. Save the merged data\n\n`data/merged_monthly.csv` is what the Streamlit app reads. Download it and commit it to the repo "
        "if you want the app to start without re-downloading."),

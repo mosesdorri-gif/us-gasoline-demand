@@ -6,6 +6,10 @@ year). The regression forecast is ex-ante: price and income are held at their la
 calendar terms and dummies, which are known in advance, are filled in. Diebold-Mariano tests (squared loss,
 Harvey-Leybourne-Newbold small-sample correction) compare ARIMA with each benchmark.
 
+The LSTM (gasdemand/lstm.py) is scored the same way. It is retrained every `lstm_refit` origins on data up to
+that origin only (warm-started from the previous fit), and in between it forecasts from each origin with the
+latest weights, so it never sees the future.
+
 For the price series, 1-step 95% intervals with and without GARCH are scored for coverage and width.
 """
 from __future__ import annotations
@@ -18,6 +22,7 @@ import statsmodels.api as sm
 from scipy import stats
 from statsmodels.tsa.arima.model import ARIMA
 
+from .lstm import DIFF_LAG, LSTMForecaster
 from .timeseries import fit_garch, select_arima
 
 REG_COLS = ["ln_p", "ln_y", "sin12", "cos12", "covid_shock"]
@@ -34,17 +39,22 @@ def _arima_fit(y: pd.Series, order, seasonal_order):
 
 
 def rolling_origin(df: pd.DataFrame, col: str = "ln_q", n_origins: int = 48, step: int = 1,
-                   horizons=HORIZONS) -> dict:
+                   horizons=HORIZONS, lstm: bool = True, lstm_refit: int = 6) -> dict:
     y = df[col].dropna()
     H = max(horizons)
     first = len(y) - n_origins - H + 1
     best, _ = select_arima(y.iloc[:first])  # order chosen once, on data before the first origin only
     order, sorder = best.model.order, best.model.seasonal_order
     rows = []
-    for o in range(first, len(y) - min(horizons) + 1, step):
+    net = None
+    for k, o in enumerate(range(first, len(y) - min(horizons) + 1, step)):
         train = y.iloc[:o]
         m = _arima_fit(train, order, sorder)
         fc = m.forecast(H).values
+        if lstm:
+            if net is None or k % lstm_refit == 0:
+                net = LSTMForecaster(diff_lag=DIFF_LAG.get(col, 12)).fit(train, warm=net)
+            fc_lstm = net.forecast(train, H).values
         reg = None
         if col == "ln_q":
             dtr = df.iloc[:o]
@@ -56,13 +66,15 @@ def rolling_origin(df: pd.DataFrame, col: str = "ln_q", n_origins: int = 48, ste
             # note: at h = 12 the naive and seasonal-naive forecasts coincide by construction
             row = {"origin": y.index[o - 1], "target": y.index[t], "h": h, "actual": y.iloc[t],
                    "ARIMA": fc[h - 1], "Naive": train.iloc[-1], "Seasonal naive": y.iloc[t - 12]}
+            if lstm:
+                row["LSTM"] = fc_lstm[h - 1]
             if reg is not None:
                 x = df.iloc[[t]][REG_COLS].copy()
                 x["ln_p"], x["ln_y"] = df["ln_p"].iloc[o - 1], df["ln_y"].iloc[o - 1]
                 row["Regression (ex-ante)"] = float(reg.predict(sm.add_constant(x, has_constant="add")).iloc[0])
             rows.append(row)
     f = pd.DataFrame(rows)
-    models = [c for c in ["ARIMA", "Naive", "Seasonal naive", "Regression (ex-ante)"] if c in f]
+    models = [c for c in ["ARIMA", "LSTM", "Naive", "Seasonal naive", "Regression (ex-ante)"] if c in f]
     return {"forecasts": f, "models": models, "order": order, "seasonal_order": sorder,
             "scores": score(f, models), "dm": dm_table(f, models)}
 

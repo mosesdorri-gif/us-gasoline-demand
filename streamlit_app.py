@@ -22,7 +22,7 @@ import pandas as pd  # noqa: E402
 import plotly.express as px  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 
-from gasdemand import artifacts as A, data as D, evaluation as E, research as Q, regression as R, segments as S, timeseries as T  # noqa: E402
+from gasdemand import artifacts as A, data as D, evaluation as E, lstm as LS, research as Q, regression as R, segments as S, timeseries as T  # noqa: E402
 from gasdemand.plots import SERIES  # noqa: E402
 
 LAYOUT = dict(template="plotly_white", margin=dict(l=10, r=10, t=40, b=10), colorway=SERIES, hovermode="x unified")
@@ -128,6 +128,21 @@ def get_forecast(col, horizon, end):
     return _fit_forecast(col, horizon, end)
 
 
+@st.cache_data(show_spinner="Training the LSTM ensemble up to your window's end (a few seconds)...")
+def _fit_lstm(col, horizon, end):
+    return LS.analyse(_window(None, end), col, horizon=horizon)
+
+
+@guarded
+def get_lstm(col, horizon, end):
+    saved = _saved(f"lstm_{col}", None, end)
+    if saved is not None and len(saved["forecast"]) >= horizon:
+        out = dict(saved)
+        out["forecast"] = saved["forecast"].iloc[:horizon]
+        return out
+    return _fit_lstm(col, horizon, end)
+
+
 def _window(start, end):
     df, _ = get_data()
     if start is not None:
@@ -225,7 +240,7 @@ if section == "Home":
         "sensitivity to price.")
     st.markdown("**Explore:** *Overview* for the data · *Regression* for the elasticity, diagnostics and a demand "
                 "predictor · *Classification* for high vs. low demand months · *Regimes* for market states · "
-                "*Forecasting* for ARIMA/GARCH forecasts and how well they do out of sample · *Report* for the full "
+                "*Forecasting* for ARIMA/GARCH and LSTM forecasts and how well they do out of sample · *Report* for the full "
                 "write-up.")
     st.caption(f"Sample {df.index.min()} to {df.index.max()} ({len(df)} months). Data refreshes monthly.")
 
@@ -474,7 +489,7 @@ if section == "Regimes":
 
 # ================================================================== FORECASTING
 if section == "Forecasting":
-    st.header("Forecasting: ARIMA, with GARCH when the ARCH test calls for it")
+    st.header("Forecasting: ARIMA (with GARCH when the ARCH test calls for it) and an LSTM")
     t_fc, t_ev = st.tabs(["Forecast", "Out-of-sample evaluation"])
     with t_fc:
         f = get_forecast(fc_series, horizon, end)
@@ -482,7 +497,10 @@ if section == "Forecasting":
         st.markdown(f"**ARIMA{f['order']} x {f['seasonal_order'][:3]}_12** chosen by AIC. Engle ARCH test p = {a['LM_p']:.4f}: "
                     + ("constant variance rejected, so **GARCH(1,1)** sets the forecast bands."
                        if a["reject_constant_variance"] else "constant variance not rejected, so **no GARCH**."))
-        full_hist = st.checkbox("Show full history", value=False)
+        c_hist, c_lstm = st.columns(2)
+        full_hist = c_hist.checkbox("Show full history", value=False)
+        show_lstm = c_lstm.checkbox("Compare with the LSTM", value=True)
+        lt = get_lstm(fc_series, horizon, end) if show_lstm else None
         hist = np.exp(df[fc_series])
         if not full_hist:
             hist = hist[hist.index > hist.index[-1] - 60]  # last 5 years, so the forecast is readable
@@ -491,10 +509,23 @@ if section == "Forecasting":
             go.Scatter(x=ts(hist.index), y=hist, name="history", line=dict(color=SERIES[0], width=2)),
             go.Scatter(x=ts(fc.index), y=fc["upper_95"], mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip"),
             go.Scatter(x=ts(fc.index), y=fc["lower_95"], mode="lines", fill="tonexty", fillcolor="rgba(244,114,48,0.18)",
-                       line=dict(width=0), name="95% band"),
-            go.Scatter(x=ts(fc.index), y=fc["mean"], mode="lines", name="forecast", line=dict(color=SERIES[1], width=2)),
+                       line=dict(width=0), name="ARIMA 95% band"),
+            go.Scatter(x=ts(fc.index), y=fc["mean"], mode="lines", name="ARIMA forecast", line=dict(color=SERIES[1], width=2)),
         ])
+        if lt is not None:
+            lf = lt["forecast"]
+            fig.add_trace(go.Scatter(x=ts(lf.index), y=lf["mean"], mode="lines", name="LSTM forecast",
+                                     line=dict(color=SERIES[2], width=2, dash="dash"),
+                                     customdata=np.c_[lf["lower_95"], lf["upper_95"]],
+                                     hovertemplate="%{y:,.3f} (approx. 95%: %{customdata[0]:,.3f} to %{customdata[1]:,.3f})"))
         st.plotly_chart(fig.update_layout(title=f["label"], height=440, **LAYOUT), width="stretch")
+        if lt is not None:
+            m = lt["model"]
+            st.caption(f"LSTM: written in NumPy, {len(m.params)}-seed ensemble, {m.n_hidden} units, {m.lookback}-month "
+                       f"lookback, modelling the {'year-over-year' if m.diff_lag == 12 else 'monthly'} log change. Its "
+                       "band (in the hover) comes from its own past errors and is approximate. See *Out-of-sample "
+                       "evaluation* for which model actually forecasts better.")
+            fc = fc.join(lt["forecast"].add_prefix("lstm_"))
         st.caption("The forecast is fitted on all data up to the end of the history window, so you can move the window "
                    "back in time and compare the forecast with what happened.")
         st.dataframe(fc.round(3), width="stretch")

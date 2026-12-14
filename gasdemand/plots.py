@@ -164,3 +164,22 @@ def forecast_plot(ts: dict, df: pd.DataFrame, history_start=None, ax=None):
     ax.set_title(f"{ts['label']}: ARIMA{ts['order']}x{ts['seasonal_order'][:3]}_12, {vol}")
     ax.legend()
     return ax.figure
+
+
+def lstm_plot(lt: dict, ts: dict, df: pd.DataFrame, history_start=None, ax=None):
+    """History, the ARIMA forecast and the LSTM forecast with its approximate 95% band."""
+    col = lt["series"]
+    hist = np.exp(df[col])
+    if history_start is not None:
+        hist = hist[hist.index >= pd.Period(history_start, "M")]
+    fa, fl = ts["forecast"], lt["forecast"]
+    if ax is None:
+        _, ax = plt.subplots(figsize=(11, 4))
+    ax.plot(_ts(hist.index), hist, color=SERIES[0], label="history")
+    ax.plot(_ts(fa.index), fa["mean"], color=SERIES[1], label="ARIMA")
+    ax.plot(_ts(fl.index), fl["mean"], color=SERIES[2], label="LSTM")
+    ax.fill_between(_ts(fl.index), fl["lower_95"], fl["upper_95"], color=SERIES[2], alpha=0.15, lw=0,
+                    label="LSTM approx. 95% band")
+    ax.set_title(f"{ts['label']}: LSTM vs. ARIMA forecasts")
+    ax.legend()
+    return ax.figure
